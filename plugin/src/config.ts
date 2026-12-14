@@ -25,6 +25,28 @@ export type Settings = {
   tokenStorageKey: string;
   /** Tap menu timings and modes (parity with the community Now Playing plugin). */
   menu: MenuSettings;
+  /** Phone page (Now Playing, Settings, Diagnostics). */
+  phone: PhoneSettings;
+};
+
+export type PhoneSettings = {
+  /** Seek step of the -10 s / +10 s buttons (s). */
+  seekStepSec: number;
+  /** Pressed look of a control after a tap (ms). */
+  pressFlashMs: number;
+  /** "Can't seek in this app" stays in the meta row this long (ms). */
+  seekNoticeMs: number;
+  /** Holding a volume button repeats the step this often (ms), at most holdMaxSteps steps per hold. */
+  volumeHoldRepeatMs: number;
+  volumeHoldMaxSteps: number;
+  /** "Show" reveals the token this long (ms). */
+  showTokenMs: number;
+  /** "Copied" / "Link copied" feedback (ms). */
+  copiedMs: number;
+  /** Frame time of the playing indicator (ms). */
+  eqFrameMs: number;
+  /** Download address of the helper APK (opened in the system browser). */
+  helperApkUrl: string;
 };
 
 export type MenuSettings = {
@@ -78,7 +100,7 @@ export const defaultSettings: Settings = {
   maxTextBytes: 400,
   gestureDedupMs: 150,
   exitMode: 1,
-  eventLogSize: 20,
+  eventLogSize: 50,
   tokenStorageKey: 'bridgeToken',
   menu: {
     autoHideMs: 5000,
@@ -101,5 +123,16 @@ export const defaultSettings: Settings = {
     rebuildTimeoutMs: 4000,
     textTimeoutMs: 3000,
     volumeRows: 9,
+  },
+  phone: {
+    seekStepSec: 10,
+    pressFlashMs: 100,
+    seekNoticeMs: 3000,
+    volumeHoldRepeatMs: 300,
+    volumeHoldMaxSteps: 10,
+    showTokenMs: 10000,
+    copiedMs: 2000,
+    eqFrameMs: 400,
+    helperApkUrl: 'https://st34x.github.io/music-remote/helper/music-remote-helper.apk',
   },
 };

@@ -9,12 +9,20 @@ Music Remote is an independent open-source project. It is not affiliated with, e
 sponsored by Even Realities or Google. "Even Realities", "G2", "R1" and "YouTube Music" are
 trademarks of their respective owners and are named here only to describe compatibility.
 
-**Status: early prototype, plugin 0.1.4, helper 0.1.6.** Both parts build and pass their
+**Status: early prototype, plugin 0.1.5, helper 0.1.6.** Both parts build and pass their
 unit tests; testing on real glasses and phones has just started. Expect rough edges.
 
 **Helper download (debug-signed APK, latest build):**
 https://st34x.github.io/music-remote/helper/music-remote-helper.apk (checksum:
 `music-remote-helper.apk.sha256` next to it; page: https://st34x.github.io/music-remote/helper/).
+
+What plugin 0.1.5 changed: a new phone page. Now Playing shows the album art (from helper 0.1.6),
+the player's name, title, artist and album, a pixel progress bar, and buttons for previous, -10 s,
+play/pause, +10 s, next and volume with a level meter; it says plainly when the helper is not
+found, the token is rejected, notification access is missing or nothing is playing, and walks
+through pairing on first run. Settings holds the pairing token (masked; Show, Paste, Save), a
+helper download link and the version; Diagnostics (checks, copyable report, events) moved to its
+own page. Pixel icons, dark and light theme from the phone setting. The glasses are unchanged.
 
 What plugin 0.1.3 / helper 0.1.4 changed: all control goes through a tap menu at the bottom of the
 glasses screen, the same controls, order, gestures and timings as the community "Now Playing"

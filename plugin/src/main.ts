@@ -6,13 +6,14 @@ import type { CommandResult } from './bridgeClient.ts';
 import { defaultSettings } from './config.ts';
 import { createController } from './controller.ts';
 import type { Controller } from './controller.ts';
-import { mountDiagPanel } from './diagPanel.ts';
-import { buildProbes, envLines, report, runChecks } from './diagnostics.ts';
+import { buildProbes, envLines, report, runChecks, summarize } from './diagnostics.ts';
 import type { ProbeResult } from './diagnostics.ts';
 import { handleEvent, requestExit } from './events.ts';
 import { createGlassesPage } from './glassesPage.ts';
 import { createDeduper, readInput } from './gestures.ts';
-import { linkText, mountPhonePage } from './phonePage.ts';
+import { mountPhonePage } from './phonePage.ts';
+import type { PhonePage } from './phonePage.ts';
+import type { CommandPort } from './phoneLogic.ts';
 import { createTokenStore } from './tokenStore.ts';
 import type { SyncStore } from './tokenStore.ts';
 import { createUi } from './ui.ts';
@@ -25,9 +26,14 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 }
 
-/** Diagnostics panel on the phone page: environment facts, then the five checks on "Run checks". */
-function setupDiagnostics(getBridge: () => EvenAppBridge | null, getToken: () => string): () => Promise<void> {
+function colorScheme(): 'dark' | 'light' {
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+/** Diagnostics page: environment facts, then the checks on "Run checks". */
+function createDiagnostics(page: () => PhonePage, getBridge: () => EvenAppBridge | null, getToken: () => string) {
   let results: ProbeResult[] = [];
+  let checkedAt: Date | null = null;
   async function env(): Promise<string[]> {
     const b = getBridge();
     const info = b ? await withTimeout(b.getDeviceInfo().catch(() => null), BRIDGE_WAIT_MS) : null;
@@ -41,25 +47,29 @@ function setupDiagnostics(getBridge: () => EvenAppBridge | null, getToken: () =>
       bridge: b !== null,
       deviceModel: info?.model ?? '',
       tokenSet: getToken() !== '',
+      colorScheme: colorScheme(),
     });
   }
-  const show = async (): Promise<void> => panel.setText(report(await env(), results, getToken()));
+  const show = async (): Promise<void> =>
+    page().diag.setReport(report(await env(), results, getToken()), summarize(results), checkedAt);
   const deps = {
     fetchImpl: (u: string, i?: RequestInit) => fetch(u, i),
     timeoutMs: settings.requestTimeoutMs,
     now: () => Math.round(performance.now()),
   };
-  const panel = mountDiagPanel(document, () => {
-    panel.setBusy(true);
-    void runChecks(buildProbes(settings, getToken()), deps)
-      .then((r) => {
-        results = r;
-        return show();
-      })
-      .finally(() => panel.setBusy(false));
-  });
-  void show();
-  return show;
+  return {
+    show,
+    run(): void {
+      page().diag.setBusy(true);
+      void runChecks(buildProbes(settings, getToken()), deps)
+        .then((r) => {
+          results = r;
+          checkedAt = new Date();
+          return show();
+        })
+        .finally(() => page().diag.setBusy(false));
+    },
+  };
 }
 
 function localStore(): SyncStore | null {
@@ -75,18 +85,32 @@ async function main(): Promise<void> {
   let ctl: Controller | null = null;
   let bridge: EvenAppBridge | null = null;
   let store = createTokenStore(settings.tokenStorageKey, null, localStore());
-  const page = mountPhonePage(document, settings.eventLogSize, (t) => {
-    token = t;
-    void store.save(t).then((ok) => page.logEvent(ok ? 'token saved' : 'token NOT saved (no storage)'));
-    void ctl?.resetAndPoll();
+  const notStarted: CommandResult = { kind: 'unreachable', reason: 'helper-down', error: 'not started' };
+  const port: CommandPort = {
+    command: (cmd, src) => (ctl ? ctl.command(cmd, src) : Promise.resolve(notStarted)),
+    seek: (ms, src) => (ctl ? ctl.seek(ms, src) : Promise.resolve(notStarted)),
+  };
+  const diagnostics = createDiagnostics(() => page, () => bridge, () => token);
+  const page: PhonePage = mountPhonePage(document, {
+    settings,
+    version: `Plugin ${PLUGIN_VERSION} · SDK ${SDK_VERSION}`,
+    port,
+    pollNow: () => void ctl?.pollNow(),
+    onSaveToken: (t) => {
+      token = t;
+      page.setToken(t);
+      void store.save(t).then((ok) => page.logEvent(ok ? 'token saved' : 'token NOT saved (no storage)'));
+      void ctl?.resetAndPoll();
+      void diagnostics.show();
+    },
+    onRunChecks: () => diagnostics.run(),
   });
-  page.setStatus('Waiting for the app bridge');
-  const refreshDiag = setupDiagnostics(() => bridge, () => token);
+  void diagnostics.show();
   bridge = await withTimeout(waitForEvenAppBridge(), BRIDGE_WAIT_MS);
   store = createTokenStore(settings.tokenStorageKey, bridge, localStore());
   token = await store.load();
   page.setToken(token);
-  void refreshDiag();
+  void diagnostics.show();
 
   const client = createBridgeClient({
     baseUrl: settings.helperBaseUrl,
@@ -134,10 +158,11 @@ async function main(): Promise<void> {
     settings,
     hasToken: () => token !== '',
     onText: redraw,
-    onView: (view, state) => ui.onView(view, state),
-    onLink: (link) => page.setStatus(linkText(link)),
+    onView: (view, state) => {
+      ui.onView(view, state);
+      if (ctl) page.update(ctl.link, view, state);
+    },
   });
-  page.setStatus(linkText(ctl.link));
   if (!b) log('no app bridge: glasses display and token storage unavailable');
   ctl.start();
   setInterval(() => ui.tick(), settings.tickIntervalMs);

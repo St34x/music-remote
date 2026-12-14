@@ -2,11 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { foreignUrls, scanDir, whitelistOf } from '../scripts/check-dist.mjs';
+import { foreignUrls, LINKS, scanDir, whitelistOf } from '../scripts/check-dist.mjs';
+import { defaultSettings } from '../src/config.ts';
 
 const root = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const manifest = JSON.parse(readFileSync(root('app.json'), 'utf8'));
 const WHITELIST = ['http://127.0.0.1:28901'];
+const APK = 'https://st34x.github.io/music-remote/helper/music-remote-helper.apk';
 
 describe('store manifest', () => {
   it('network whitelist is exactly the helper origin', () => {
@@ -39,12 +41,25 @@ describe('foreign URL scan', () => {
     assert.deepEqual(foreignUrls('http://127.0.0.1:289011/x', WHITELIST), ['http://127.0.0.1:289011/x'], 'port prefix is not a match');
   });
 
-  it('the plugin sources contain no URL besides the whitelisted origin', () => {
-    assert.deepEqual(scanDir(root('src'), WHITELIST), []);
+  it('the browser link exception is one exact address: the helper APK, the same as the setting', () => {
+    assert.deepEqual(LINKS, [APK]);
+    assert.equal(defaultSettings.phone.helperApkUrl, APK);
+    assert.deepEqual(foreignUrls(`"${APK}"`, WHITELIST, LINKS), []);
+    const near = ['https://st34x.github.io/music-remote/', `${APK}?x=1`, 'https://st34x.github.io/other.apk'];
+    assert.deepEqual(foreignUrls(near.join(' '), WHITELIST, LINKS), near, 'other addresses on that host still fail');
   });
 
-  it('the built bundle (dist/, when built) contains no URL besides the whitelisted origin', (t) => {
+  it('the plugin sources contain no URL besides the whitelisted origin and the browser link', () => {
+    assert.deepEqual(scanDir(root('src'), WHITELIST, LINKS), []);
+    assert.deepEqual(
+      scanDir(root('src'), WHITELIST).map((x: { url: string }) => x.url),
+      [APK],
+      'the APK link appears once (src/config.ts) and nowhere else',
+    );
+  });
+
+  it('the built bundle (dist/, when built) contains no URL besides the whitelisted origin and the browser link', (t) => {
     if (!existsSync(root('dist'))) return t.skip('dist/ not built; npm run build runs the same check');
-    assert.deepEqual(scanDir(root('dist'), WHITELIST), []);
+    assert.deepEqual(scanDir(root('dist'), WHITELIST, LINKS), []);
   });
 });

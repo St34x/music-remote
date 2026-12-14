@@ -3,30 +3,134 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
     <title>Music Remote</title>
-    <style>
-      body { font-family: system-ui, sans-serif; margin: 16px; color: #e8e8e8; background: #111; }
-      input { width: 100%; box-sizing: border-box; padding: 8px; font: inherit; }
-      button { margin-top: 8px; padding: 8px 16px; font: inherit; }
-      #status { margin: 16px 0; font-weight: 600; }
-      #log { font-family: ui-monospace, monospace; font-size: 12px; padding-left: 20px; }
-      #diag { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; font: 12px ui-monospace, monospace; color: inherit; background: #1b1b1b; white-space: pre-wrap; user-select: text; }
-    </style>
+    <link rel="stylesheet" href="/src/phone.css" />
   </head>
   <body>
-    <h1>Music Remote</h1>
-    <form id="token-form">
-      <label for="token">Helper token</label>
-      <input id="token" autocomplete="off" autocapitalize="off" spellcheck="false" />
-      <button type="submit">Save</button>
-    </form>
-    <p id="status"></p>
-    <h2>Diagnostics</h2>
-    <button id="diag-run" type="button">Run checks</button>
-    <button id="diag-copy" type="button">Copy</button>
-    <textarea id="diag" readonly rows="16" spellcheck="false"></textarea>
-    <h2>Events</h2>
-    <ol id="log"></ol>
+    <div id="announce" class="sr" role="status" aria-live="polite"></div>
+
+    <!-- Now Playing (route #/) -->
+    <section id="page-main" class="page">
+      <div class="col">
+        <div class="top">
+          <button id="chip" class="chip" type="button" data-tone="muted">
+            <span class="dot" aria-hidden="true"></span><span id="chip-text" role="status">Checking…</span>
+          </button>
+          <button id="gear" class="hit gear" type="button" aria-label="Settings"><span class="ic-box" data-icon="settings" data-box="24"></span></button>
+        </div>
+
+        <div id="art" class="art">
+          <div class="ph" aria-hidden="true"><span id="ph-dots" class="ph-dots"></span><span class="ic-box ph-note" data-icon="note" data-box="96"></span></div>
+          <img id="art-a" class="art-img" alt="" />
+          <img id="art-b" class="art-img" alt="" />
+          <div id="card" class="state-card" hidden>
+            <span id="card-glyph" class="ic-box card-glyph"></span>
+            <h2 id="card-heading" class="card-heading"></h2>
+            <p id="card-body" class="card-body"></p>
+            <ol id="card-steps" class="card-steps"></ol>
+            <div class="card-buttons">
+              <button id="card-check" class="btn outlined" type="button">Check now</button>
+              <button id="card-settings" class="btn filled" type="button">Open Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="meta" class="meta">
+          <span id="meta-app" class="meta-app"><span class="ic-box" data-icon="note" data-box="16"></span><span id="app-name"></span></span>
+          <span class="meta-word"><span id="word-icon" class="ic-box word-icon"></span><span id="word"></span></span>
+        </div>
+        <p id="title" class="title"></p>
+        <p id="sub" class="sub"></p>
+
+        <div id="progress" class="progress" role="progressbar" aria-label="Track position" aria-valuemin="0">
+          <div id="cells" class="cells-row"></div>
+          <div class="times" aria-hidden="true"><span id="t-pos"></span><span id="t-dur"></span></div>
+        </div>
+
+        <div class="transport">
+          <button id="c-prev" class="hit t-btn" type="button" aria-label="Previous track"><span class="ic-box" data-icon="prev" data-box="32"></span></button>
+          <button id="c-seekBack" class="hit t-btn" type="button" aria-label="Back 10 seconds"><span class="ic-box" data-icon="seek_back" data-box="32"></span></button>
+          <button id="c-toggle" class="play" type="button" aria-label="Play"><span id="play-glyph" class="ic-box" data-box="32"></span></button>
+          <button id="c-seekFwd" class="hit t-btn" type="button" aria-label="Forward 10 seconds"><span class="ic-box" data-icon="seek_fwd" data-box="32"></span></button>
+          <button id="c-next" class="hit t-btn" type="button" aria-label="Next track"><span class="ic-box" data-icon="next" data-box="32"></span></button>
+        </div>
+
+        <div id="volume" class="volume">
+          <button id="c-volDown" class="hit v-btn v-down" type="button" aria-label="Volume down"><span class="ic-box" data-icon="vol_down" data-box="24"></span></button>
+          <div id="meter" class="meter" role="meter" aria-label="Volume" aria-valuemin="0"></div>
+          <button id="c-volUp" class="hit v-btn v-up" type="button" aria-label="Volume up"><span class="ic-box" data-icon="vol_up" data-box="24"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings (route #/settings) -->
+    <section id="page-settings" class="page sub-page" hidden>
+      <header class="sub-header">
+        <button class="hit back" type="button" aria-label="Back"><span class="ic-box" data-icon="back" data-box="24"></span></button>
+        <h1>Settings</h1>
+      </header>
+      <div class="card conn">
+        <span id="conn-dot" class="dot" data-tone="muted" aria-hidden="true"></span>
+        <p id="conn-title" class="row-title" role="status"></p>
+        <p id="conn-sub" class="row-sub"></p>
+      </div>
+      <p class="label">Pairing token</p>
+      <div class="card token-card">
+        <div id="field" class="field">
+          <span id="key-glyph" class="ic-box key" data-icon="key" data-box="24"></span>
+          <input id="token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="Paste the 32-character token" aria-label="Pairing token" />
+          <span id="mask" class="mask" aria-hidden="true"></span>
+          <button id="show" class="show" type="button" aria-label="Show token">Show</button>
+        </div>
+        <p id="hint" class="hint"><span id="hint-icon" class="ic-box" data-icon="warning" data-box="16"></span><span id="hint-text"></span></p>
+        <div class="token-buttons">
+          <button id="paste" class="btn outlined" type="button" aria-label="Paste token">Paste</button>
+          <button id="save" class="btn filled" type="button" aria-label="Save token">Save</button>
+        </div>
+      </div>
+      <p class="label">Helper app</p>
+      <div class="card rows">
+        <button id="download" class="row" type="button" aria-label="Download helper app (opens browser)">
+          <span class="ic-box row-glyph" data-icon="download" data-box="24"></span>
+          <span class="row-text"><span id="download-title" class="row-title">Download helper</span><span id="download-sub" class="row-sub">APK · st34x.github.io/music-remote</span></span>
+          <span class="ic-box chev" data-icon="chevron" data-box="24"></span>
+        </button>
+        <span class="divider" aria-hidden="true"></span>
+        <button id="to-diag" class="row" type="button" aria-label="Diagnostics">
+          <span class="ic-box row-glyph" data-icon="diagnostics" data-box="24"></span>
+          <span class="row-text"><span class="row-title">Diagnostics</span><span class="row-sub">Run checks, copy the report, events</span></span>
+          <span class="ic-box chev" data-icon="chevron" data-box="24"></span>
+        </button>
+      </div>
+      <p class="label">About</p>
+      <div class="card about">
+        <span class="ic-box row-glyph" data-icon="info" data-box="24"></span>
+        <span class="row-title">Version</span>
+        <span id="version" class="value"></span>
+      </div>
+    </section>
+
+    <!-- Diagnostics (route #/diagnostics) -->
+    <section id="page-diag" class="page sub-page" hidden>
+      <header class="sub-header">
+        <button class="hit back" type="button" aria-label="Back"><span class="ic-box" data-icon="back" data-box="24"></span></button>
+        <h1>Diagnostics</h1>
+      </header>
+      <div class="diag-buttons">
+        <button id="diag-run" class="btn filled big" type="button" aria-label="Run checks"><span class="ic-box" data-icon="run" data-box="24"></span><span id="diag-run-text">Run checks</span></button>
+        <button id="diag-copy" class="btn outlined big" type="button" aria-label="Copy report"><span id="diag-copy-icon" class="ic-box" data-icon="copy" data-box="24"></span><span id="diag-copy-text">Copy report</span></button>
+      </div>
+      <p class="label split"><span>Report</span><span id="checked" class="caption"></span></p>
+      <div class="card report">
+        <div id="summary" class="summary" hidden><span id="summary-icon" class="ic-box"></span><span id="summary-text"></span></div>
+        <div id="diag" class="report-lines" tabindex="0"></div>
+      </div>
+      <p class="label split"><span>Events</span><span class="caption">newest last</span></p>
+      <ol id="log" class="card events"></ol>
+    </section>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

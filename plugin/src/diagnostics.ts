@@ -1,7 +1,7 @@
 // Phone-side diagnostics: environment facts and three checks against the helper origin only (the
 // one origin in the app.json whitelist; the store build must not contain any other URL). Pure apart
-// from the injected fetch and clock; the panel (diagPanel.ts) only shows the text. The token is
-// never printed.
+// from the injected fetch and clock; the Diagnostics page (diagPage.ts) only shows the text. The token
+// is never printed (`t=<hidden>`).
 import type { FetchLike } from './bridgeClient.ts';
 
 export type DiagTargets = { helperBaseUrl: string };
@@ -23,6 +23,8 @@ export type EnvInfo = {
   bridge: boolean;
   deviceModel: string;
   tokenSet: boolean;
+  /** What the WebView reports for prefers-color-scheme. */
+  colorScheme: 'dark' | 'light';
 };
 
 const BODY_CHARS = 80;
@@ -41,7 +43,7 @@ export function buildProbes(s: DiagTargets, token: string): Probe[] {
     },
     {
       id: 'c',
-      label: `GET ${base}/v1/state?t=<token>, no headers`,
+      label: `GET ${base}/v1/state?t=<hidden>, no headers`,
       url: `${base}/v1/state?t=${encodeURIComponent(token)}`,
       init: get,
       showBody: false,
@@ -103,14 +105,21 @@ export function envLines(e: EnvInfo): string[] {
     `secure context: ${e.secureContext}`,
     `user agent: ${e.userAgent}`,
     `app bridge: ${e.bridge ? 'yes' : 'no'}, glasses model: ${e.deviceModel || 'unknown'}`,
-    `token saved: ${e.tokenSet ? 'yes' : 'no'}`,
+    `token saved: ${e.tokenSet ? 'yes (not shown)' : 'no'}`,
+    `color scheme: ${e.colorScheme}`,
   ];
+}
+
+/** Checks that got an HTTP 200 count as passed; null before the first run. */
+export function summarize(results: ProbeResult[]): { failed: number; total: number } | null {
+  if (results.length === 0) return null;
+  return { failed: results.filter((r) => r.status !== 200).length, total: results.length };
 }
 
 /** Replace every form of the token in text (raw and URL-encoded). */
 export function redact(text: string, token: string): string {
   if (!token) return text;
-  return [token, encodeURIComponent(token)].reduce((t, v) => t.split(v).join('<token>'), text);
+  return [token, encodeURIComponent(token)].reduce((t, v) => t.split(v).join('<hidden>'), text);
 }
 
 export function report(env: string[], results: ProbeResult[], token: string): string {

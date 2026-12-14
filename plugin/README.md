@@ -52,16 +52,35 @@ ignored. After 10 s without input on the track screen the glasses switch to the 
 themselves; a new track shows the full screen for 10 s. All of these values are settings in
 `src/config.ts` (`menu`). The Now Playing caption settings item is not offered (no captions here).
 
-Phone page (inside the Even app): helper token field + Save (stored with the SDK's
-`setLocalStorage`, mirrored to the WebView's `window.localStorage`; either one is enough to restore
-it), connection status, a diagnostics panel, and
-the last 20 input events with their source.
+Phone page (inside the Even app; pixel icons: 16 x 16 cell SVGs in [`design/icons/`](design/icons/),
+our own drawings under Apache-2.0, inlined as paths in `src/iconPaths.ts`). Dark and light follow `prefers-color-scheme`. Three
+pages on hash routes, back = header arrow or the Android back gesture:
 
-Diagnostics panel: plain, copyable text (Copy button) with the page `href`/`origin`, user agent,
-secure context, plugin and SDK version (the SDK does not expose the Even app version; the user
-agent may carry it), app bridge and glasses model. "Run checks" runs three requests one after
+- **Now Playing** (`#/`): connection chip (tap = Settings) and gear; album art from
+  `GET /v1/art?t=<token>&a=<artId>` (helper >= 0.1.6), loaded again only when `artId` changes, a
+  placeholder when `artId` is null or missing, on 404 or an image error; app name, Playing/Paused,
+  title, artist · album, a pixel progress bar with pixel-digit times; previous, -10 s, play/pause,
+  +10 s, next; volume down/up (hold repeats, at most 10 steps) with a meter from `vol`/`volMax`.
+  Buttons show a pressed look at once, send the existing `POST /v1/command` actions (`src` =
+  `phone <button>`), and the controller polls right after each command; play/pause flips its glyph
+  at once and settles on the next state; `cannot-seek` turns the seek buttons off until the track
+  changes. States: paused, nothing playing, helper not found / token rejected (Check now, Open
+  Settings), notification access missing, first run (pairing steps). No polling of its own: it
+  renders on every controller render (the 1 s poll and tick).
+- **Settings** (`#/settings`): connection status (incl. token rejected = 401), the pairing token
+  masked as 20 bullets (Show reveals it for 10 s, Paste reads the clipboard when the WebView offers
+  it, Save only for a new 32-hex token), Download helper (tries the system browser, then offers
+  "Copy download link"), Diagnostics, version. The token is stored with the SDK's
+  `setLocalStorage`, mirrored to the WebView's `window.localStorage` (either one restores it).
+- **Diagnostics** (`#/diagnostics`): Run checks, Copy report, the report with a summary row, and
+  the last 50 events, newest last.
+
+Diagnostics report: plain, copyable text with the page `href`/`origin`, user agent, secure
+context, plugin and SDK version (the SDK does not expose the Even app version; the user agent may
+carry it), app bridge and glasses model, whether a token is saved (never the token), and the
+`prefers-color-scheme` the WebView reports. "Run checks" runs three requests one after
 another and prints for each the HTTP status (health bodies too) or the error name and message,
-with the elapsed ms, then a short reading of the results. The token is never printed. All checks
+with the elapsed ms, then a short reading of the results. The token is never printed (`t=<hidden>`). All checks
 go to the one whitelisted origin: the store build must not contain any other URL (0.1.1 also probed
 `localhost:28901` and `127.0.0.1:8766` to test whitelist enforcement; those probes are gone).
 
@@ -69,12 +88,16 @@ go to the one whitelisted origin: the store build must not contain any other URL
 |---|---|---|
 | (a) | `GET http://127.0.0.1:28901/v1/health`, no headers | helper running and reachable by a simple request |
 | (b) | `GET /v1/state` with `X-Bridge-Token` (preflighted) | whether the app lets a preflight through |
-| (c) | `GET /v1/state?t=<token>`, no headers | the plugin's own transport |
+| (c) | `GET /v1/state?t=<hidden>`, no headers | the plugin's own transport |
 
 Store review: `npm run build` ends with `scripts/check-dist.mjs`, which fails when the built
 `dist/` holds any `http(s)://` or `ws(s)://` string outside the `app.json` network whitelist
 (reviewers scan the bundle for them). `test/store.test.ts` checks the manifest rules and scans
-`src/` (and `dist/` when built) the same way.
+`src/` (and `dist/` when built) the same way. Since 0.1.5 one exact address is allowed besides the
+whitelist: the helper APK link `https://st34x.github.io/music-remote/helper/music-remote-helper.apk`
+(`LINKS` in the script, `phone.helperApkUrl` in `src/config.ts`). The plugin never fetches it; the
+Settings row only hands it to the system browser or copies it. Any other address on that host
+still fails the build. Reviewers will see this URL in the bundle; the listing names the same page.
 
 Polling: `GET /v1/state?since=<rev>` every 1 s (304 = unchanged), every 5 s while the helper is
 unreachable or rejects the token, once more right after each command. Between polls the progress
@@ -98,13 +121,22 @@ counts up locally once a second. All intervals and limits are in `src/config.ts`
 | `src/pageLayout.ts` | glasses containers and positions per screen (pure) |
 | `src/glassesPage.ts` | create / rebuild / text updates of the glasses page |
 | `src/tokenStore.ts` | token persistence: SDK storage plus `window.localStorage` mirror |
-| `scripts/check-dist.mjs` | fails the build on any URL outside the app.json whitelist |
-| `src/phonePage.ts` | token form, status, event log |
+| `scripts/check-dist.mjs` | fails the build on any URL outside the app.json whitelist (one exact browser link allowed) |
+| `src/phonePage.ts` | phone page shell: routes, shared state from the controller, glue |
+| `src/nowPlaying.ts` | Now Playing page DOM: art, texts, progress, controls, volume |
+| `src/settingsPage.ts` | Settings page DOM: connection, token (masked), download, version |
+| `src/diagPage.ts` | Diagnostics page DOM: Run checks, Copy report, report, events |
+| `src/phoneView.ts` | phone page model: state, chip, card, texts per link/state (pure) |
+| `src/phoneLogic.ts` | control -> command, art reload rule, token form state (pure) |
+| `src/pixel.ts` | pixel icons, digits, progress cells, volume meter as crisp SVG (pure) |
+| `src/iconPaths.ts` | icon paths generated from `design/icons/*.svg` (test keeps them equal) |
+| `src/dom.ts` | small DOM helpers (icons, copy, pressed look) |
+| `src/phone.css` | phone page styles: design tokens, dark + light |
 | `src/diagnostics.ts` | diagnostics checks and report text (pure) |
-| `src/diagPanel.ts` | diagnostics panel DOM: Run checks, Copy |
-| `src/version.ts` | plugin and SDK version shown in diagnostics |
-| `src/config.ts` | settings (intervals, limits, exit mode) |
-| `../tools/mock-helper.mjs` | fake helper for tests and desktop runs |
+| `src/version.ts` | plugin and SDK version shown in diagnostics and Settings |
+| `src/config.ts` | settings (intervals, limits, exit mode, phone page timings, helper download link) |
+| `../tools/mock-helper.mjs` | fake helper for tests and desktop runs (core: `mock-helper-core.mjs`) |
+| `../tools/render-phone-harness.mjs` | one-file page (dist + in-page mock helper) for screenshots in a browser that cannot reach loopback |
 
 ## Build, test, pack
 
@@ -127,8 +159,9 @@ MOCK_HELPER_TOKEN=devtoken node tools/mock-helper.mjs --mode no-access   # or --
 ```
 
 `--port`, `--host` and `--mode normal|none|no-access` are optional. It serves three fake tracks,
-advances the position while playing, and implements health, state (with `since` / 304), command,
-the token check (401; header or simple mode) and CORS.
+advances the position while playing, and implements health, state (with `since` / 304, `vol`,
+`volMax`, `artId`), album art (`GET /v1/art`: a generated PNG for tracks 1 and 2, `404 no-art`
+for track 3), command, the token check (401; header or simple mode) and CORS.
 
 Simulator: `@evenrealities/evenhub-simulator` 0.9.5 is a desktop app (WebKitGTK on Linux) with an
 automation API (`--automation-port`). It needs `libwebkit2gtk-4.1` and a display, so it does not

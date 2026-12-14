@@ -1,6 +1,6 @@
 # Privacy policy: Music Remote
 
-Last updated: 2026-12-14 (plugin 0.1.4, helper 0.1.6)
+Last updated: 2026-12-14 (plugin 0.1.5, helper 0.1.6)
 
 Music Remote is a glasses plugin plus a small Android helper app (Music Remote Helper). Both run
 on your phone. **No data leaves your phone.** The project has no server, no account, no
@@ -47,7 +47,10 @@ analytics, no advertising and no crash reporting.
   whitelist.
 - The helper's server listens on `127.0.0.1` only and makes no network requests of its own (album art
   included: it is read from the media session, never fetched from a web address).
-- No other servers are contacted and no internet access is used.
+- No other servers are contacted and no internet access is used. One exception you start
+  yourself: "Download helper" in the plugin's Settings asks your phone to open the helper's
+  download page address in your browser (or copies the address for you); the plugin itself does
+  not load it.
 
 ## Permissions
 

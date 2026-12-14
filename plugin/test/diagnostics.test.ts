@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProbes, envLines, redact, report, runChecks, verdict } from '../src/diagnostics.ts';
+import { buildProbes, envLines, redact, report, runChecks, summarize, verdict } from '../src/diagnostics.ts';
 import type { ProbeResult } from '../src/diagnostics.ts';
 import { defaultSettings } from '../src/config.ts';
 import { startMockHelper } from '../../tools/mock-helper.mjs';
@@ -17,6 +17,7 @@ const env = envLines({
   bridge: true,
   deviceModel: 'g2',
   tokenSet: true,
+  colorScheme: 'light',
 });
 
 describe('diagnostics', () => {
@@ -55,16 +56,21 @@ describe('diagnostics', () => {
       const text = report(env, results, TOKEN);
       assert.ok(!text.includes(TOKEN), 'token never printed');
       assert.match(text, /\(a\) GET .*\/v1\/health, no headers -> HTTP 200 \{"ok":true,"v":1\} \[5 ms\]/);
-      assert.match(text, /\(c\) GET .*\/v1\/state\?t=<token>, no headers -> HTTP 200 \[5 ms\]/);
+      assert.match(text, /\(c\) GET .*\/v1\/state\?t=<hidden>, no headers -> HTTP 200 \[5 ms\]/);
       assert.match(text, /plugin 0\.1\.2, SDK 0\.0\.16/);
       assert.match(text, /origin: https:\/\/example\.com/);
+      assert.match(text, /^token saved: yes \(not shown\)$/m);
+      assert.match(text, /^color scheme: light$/m, 'the report says which prefers-color-scheme the WebView reports');
+      assert.deepEqual(summarize(results), { failed: 0, total: 3 });
+      assert.deepEqual(summarize(down), { failed: 3, total: 3 });
+      assert.equal(summarize([]), null, 'no summary before the first run');
     } finally {
       await mock.close();
     }
   });
 
   it('redacts the raw and the URL-encoded token from any text', () => {
-    assert.equal(redact('x a/b y a%2Fb z', 'a/b'), 'x <token> y <token> z');
+    assert.equal(redact('x a/b y a%2Fb z', 'a/b'), 'x <hidden> y <hidden> z');
     assert.equal(redact('nothing', ''), 'nothing');
   });
 

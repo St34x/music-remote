@@ -22,6 +22,8 @@ export type HelperState = {
   /** Volume step and scale of what volup/voldown move (0/0 = unknown, e.g. an older helper). */
   vol: number;
   volMax: number;
+  /** Album art id (helper >= 0.1.6); null = no picture (also when an older helper sends no field). */
+  artId: string | null;
 };
 
 export type Command = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'volup' | 'voldown';
@@ -91,7 +93,13 @@ export function parseState(body: unknown): HelperState | null {
     dur: num(b.dur),
     vol: num(b.vol),
     volMax: num(b.volMax),
+    artId: typeof b.artId === 'string' && b.artId !== '' ? b.artId : null,
   };
+}
+
+/** `<img src>` of the album art: GET /v1/art?t=<token>&a=<artId> (the `a` only busts the image cache). */
+export function artUrl(baseUrl: string, token: string, artId: string): string {
+  return `${baseUrl}/v1/art?${new URLSearchParams({ t: token, a: artId }).toString()}`;
 }
 
 /** Path + query and fetch init for one authenticated simple-mode call (no custom headers). */

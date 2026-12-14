@@ -1,6 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, createBridgeClient, parseState } from '../src/bridgeClient.ts';
+import { artUrl, buildRequest, createBridgeClient, parseState } from '../src/bridgeClient.ts';
 import type { FetchLike } from '../src/bridgeClient.ts';
 import { startMockHelper } from '../../tools/mock-helper.mjs';
 
@@ -194,10 +194,20 @@ describe('bridge client failure paths', () => {
     assert.equal(parseState({ state: 'playing' }), null);
     const s = parseState({ rev: 2, state: 'paused', title: 5, pos: -3 });
     assert.deepEqual(s, {
-      rev: 2, playing: false, state: 'paused', pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0, vol: 0, volMax: 0,
+      rev: 2, playing: false, state: 'paused', pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0, vol: 0, volMax: 0, artId: null,
     });
     assert.deepEqual(parseState({ rev: 3, state: 'playing', vol: 4, volMax: 25 })?.vol, 4);
     assert.deepEqual(parseState({ rev: 3, state: 'playing', vol: 'x', volMax: -1 })?.volMax, 0);
+  });
+
+  it('artId: a non-empty string, else null (missing on an older helper, null, empty, not a string)', () => {
+    assert.equal(parseState({ rev: 1, state: 'playing', artId: '3fa9c2d41b07' })?.artId, '3fa9c2d41b07');
+    for (const artId of [undefined, null, '', 7]) assert.equal(parseState({ rev: 1, state: 'playing', artId })?.artId, null);
+  });
+
+  it('artUrl: GET /v1/art with the token as t and the artId as a (URL-encoded)', () => {
+    assert.equal(artUrl('http://127.0.0.1:28901', 'tok', '3fa9c2d41b07'), 'http://127.0.0.1:28901/v1/art?t=tok&a=3fa9c2d41b07');
+    assert.equal(artUrl('http://h', 'a&b', 'x y'), 'http://h/v1/art?t=a%26b&a=x+y');
   });
 });
 

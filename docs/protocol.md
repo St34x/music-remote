@@ -25,7 +25,7 @@ Helper rules (since helper 0.1.1; the header still works):
 - The helper takes every credential the request presents: the `X-Bridge-Token` header, the query parameter `t` (on any method), and on `POST` the field `t` of the JSON body. Each is compared in constant time; any one matching is enough. Wrong or missing everywhere: `401`, the same as for the header.
 - The 4096-character body limit applies: a token inside an oversized body is not honoured.
 - Responses and CORS headers are the same as for header calls. The token is never logged or echoed.
-- A URL with `?t=` can end up in logs of whoever sees the URL; the helper and the plugin never log it (the plugin's diagnostics print `?t=<token>` literally, never the value). Other clients that can send the header may prefer it.
+- A URL with `?t=` can end up in logs of whoever sees the URL; the helper and the plugin never log it (the plugin's diagnostics print `?t=<hidden>` literally, never the value; the phone page's album-art `<img>` URL carries `?t=` too and is never logged or shown). Other clients that can send the header may prefer it.
 - Ship both sides together: a helper older than 0.1.1 answers simple-mode calls with `401`, which the plugin shows as `Wrong token`.
 
 Plugin behaviour (since plugin 0.1.1): every authenticated call uses simple mode. When a call fails at the network level (fetch throws: no HTTP answer), the plugin sends the plain `GET /v1/health` to tell the cases apart and shows on the glasses:
