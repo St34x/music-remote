@@ -4,7 +4,10 @@ export type TrackState = 'playing' | 'paused' | 'stopped';
 
 export type View =
   | { kind: 'connecting' }
-  | { kind: 'unreachable' }
+  | { kind: 'helper-down' }
+  | { kind: 'blocked' }
+  | { kind: 'helper-error' }
+  | { kind: 'wrong-token' }
   | { kind: 'unpaired' }
   | { kind: 'no-access' }
   | { kind: 'nothing' }
@@ -14,7 +17,10 @@ export type LayoutLimits = { maxLineChars: number; maxTextBytes: number };
 
 export const MESSAGES = {
   connecting: 'Connecting to helper',
-  unreachable: 'Helper not reachable',
+  'helper-down': 'Helper not running',
+  blocked: 'Blocked by app',
+  'helper-error': 'Helper error',
+  'wrong-token': 'Wrong token',
   unpaired: 'Pair: enter token on phone',
   'no-access': 'Allow notification access in helper',
   nothing: 'Nothing playing',

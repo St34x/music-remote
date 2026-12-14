@@ -4,7 +4,11 @@ import { renderText } from './layout.ts';
 import type { View } from './layout.ts';
 import type { Settings } from './config.ts';
 
-export type Link = 'connecting' | 'ok' | 'unreachable' | 'unauthorized' | 'unpaired';
+/**
+ * helper-down: health GET fails; blocked: health works, authenticated calls fail at the network level;
+ * helper-error: the helper answered with an unexpected HTTP status.
+ */
+export type Link = 'connecting' | 'ok' | 'helper-down' | 'blocked' | 'helper-error' | 'unauthorized' | 'unpaired';
 
 export type Timers = {
   now(): number;
@@ -34,8 +38,9 @@ const realTimers: Timers = {
 
 /** Which screen to show for a link status and the last known player state. */
 export function deriveView(link: Link, s: HelperState | null, elapsedMs: number): View {
-  if (link === 'unpaired' || link === 'unauthorized') return { kind: 'unpaired' };
-  if (link === 'unreachable') return { kind: 'unreachable' };
+  if (link === 'unpaired') return { kind: 'unpaired' };
+  if (link === 'unauthorized') return { kind: 'wrong-token' };
+  if (link === 'helper-down' || link === 'blocked' || link === 'helper-error') return { kind: link };
   if (!s) return { kind: 'connecting' };
   if (s.state === 'no-access') return { kind: 'no-access' };
   if (s.state === 'none' || (!s.title && !s.artist)) return { kind: 'nothing' };
@@ -94,7 +99,8 @@ export function createController(deps: ControllerDeps) {
         setLink('ok');
       } else if (r.kind === 'unchanged') setLink('ok');
       else if (r.kind === 'unauthorized') setLink('unauthorized');
-      else setLink('unreachable');
+      else if (r.kind === 'unreachable') setLink(r.reason);
+      else setLink('helper-error');
     } finally {
       inFlight = false;
       render();
@@ -133,7 +139,7 @@ export function createController(deps: ControllerDeps) {
     async command(cmd: Command): Promise<CommandResult> {
       const r = await client.command(cmd);
       if (r.kind === 'unauthorized') setLink('unauthorized');
-      else if (r.kind === 'unreachable') setLink('unreachable');
+      else if (r.kind === 'unreachable') setLink(r.reason);
       await poll();
       return r;
     },

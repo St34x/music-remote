@@ -5,8 +5,10 @@
 //   MOCK_HELPER_TOKEN=<token> node tools/mock-helper.mjs
 //
 // Contract: GET /v1/health (no token) -> {ok:true,v:1}; GET /v1/state[?since=rev] -> state or 304;
-// POST /v1/command {cmd: play|pause|toggle|next|prev} -> {ok:true}; X-Bridge-Token required except
-// health (401 otherwise); CORS * with OPTIONS preflight. pos/dur are milliseconds.
+// POST /v1/command {cmd: play|pause|toggle|next|prev} -> {ok:true}; token required except health
+// (401 otherwise), as X-Bridge-Token header or, in simple mode, as `t` in the query / POST JSON
+// body (any Content-Type, e.g. text/plain); any one matching is enough, as in the helper; CORS *
+// with OPTIONS preflight. pos/dur are milliseconds.
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
@@ -63,6 +65,15 @@ function emptyState(mode, rev) {
   return { rev, playing: false, state: mode, pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0 };
 }
 
+/**
+ * Like the helper: every presented credential counts (X-Bridge-Token header, `t` in the query on
+ * any method, `t` in the POST JSON body); any one equal to the token is enough.
+ */
+function authorized(req, url, body, token) {
+  const bodyToken = body !== null && typeof body === 'object' ? body.t : undefined;
+  return [req.headers['x-bridge-token'], url.searchParams.get('t'), bodyToken].includes(token);
+}
+
 function send(res, status, body) {
   res.writeHead(status, {
     'Access-Control-Allow-Origin': '*',
@@ -103,22 +114,25 @@ export async function startMockHelper(opts) {
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://mock');
-    log?.(`${req.method} ${url.pathname}${url.search}`);
+    log?.(`${req.method} ${url.pathname}${url.search.replace(/([?&]t=)[^&]*/, '$1<token>')}`);
     if (req.method === 'OPTIONS') return send(res, 204);
     if (req.method === 'GET' && url.pathname === '/v1/health') return send(res, 200, { ok: true, v: 1 });
-    if (req.headers['x-bridge-token'] !== token) return send(res, 401, { ok: false, error: 'unauthorized' });
+    let body = null;
+    if (req.method === 'POST') {
+      try {
+        body = JSON.parse(await readBody(req));
+      } catch {
+        body = null;
+      }
+    }
+    if (!authorized(req, url, body, token)) return send(res, 401, { ok: false, error: 'unauthorized' });
     if (req.method === 'GET' && url.pathname === '/v1/state') {
       const s = current();
       const since = url.searchParams.get('since');
       return since !== null && Number(since) === s.rev ? send(res, 304) : send(res, 200, s);
     }
     if (req.method === 'POST' && url.pathname === '/v1/command') {
-      let cmd;
-      try {
-        cmd = JSON.parse(await readBody(req)).cmd;
-      } catch {
-        return send(res, 400, { ok: false, error: 'bad json' });
-      }
+      const cmd = body?.cmd;
       if (!COMMANDS.has(cmd)) return send(res, 400, { ok: false, error: 'bad cmd' });
       if (mode === 'normal') player.command(cmd);
       return send(res, 200, { ok: true });

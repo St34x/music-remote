@@ -53,6 +53,7 @@ class HttpServerTest {
         path: String,
         token: String? = this.token,
         body: String? = null,
+        contentType: String = "application/json",
     ): Reply {
         val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
         c.requestMethod = method
@@ -61,7 +62,7 @@ class HttpServerTest {
         if (token != null) c.setRequestProperty("X-Bridge-Token", token)
         if (body != null) {
             c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Content-Type", contentType)
             c.outputStream.use { it.write(body.toByteArray()) }
         }
         val code = c.responseCode
@@ -108,6 +109,38 @@ class HttpServerTest {
         assertEquals(400, call("POST", "/v1/command", body = "{\"cmd\":\"nope\"}").code)
         assertEquals(401, call("POST", "/v1/command", token = null, body = "{\"cmd\":\"play\"}").code)
         assertEquals(listOf(Command.TOGGLE), seen)
+    }
+
+    @Test
+    fun simpleModeQueryTokenOverRealSocket() {
+        val r = call("GET", "/v1/state?t=$token", token = null)
+        assertEquals(200, r.code)
+        assertEquals(backend.state().toJson(), r.body)
+        assertEquals("*", r.headers["access-control-allow-origin"])
+        assertEquals(304, call("GET", "/v1/state?since=11&t=$token", token = null).code)
+        assertEquals(401, call("GET", "/v1/state?t=wrong", token = null).code)
+        assertEquals(401, call("GET", "/v1/state?t=", token = null).code)
+    }
+
+    @Test
+    fun simpleModeTextPlainBodyTokenOverRealSocket() {
+        for (ct in listOf("text/plain", "text/plain;charset=UTF-8", "application/json")) {
+            seen.clear()
+            val ok = call("POST", "/v1/command", token = null, body = "{\"cmd\":\"next\",\"t\":\"$token\"}", contentType = ct)
+            assertEquals(ct, 200, ok.code)
+            assertEquals("{\"ok\":true}", ok.body)
+            assertEquals(ct, listOf(Command.NEXT), seen)
+            assertTrue(!ok.body.contains(token))
+        }
+        seen.clear()
+        val bad = call("POST", "/v1/command", token = null, body = "{\"cmd\":\"next\",\"t\":\"wrong\"}", contentType = "text/plain")
+        assertEquals(401, bad.code)
+        assertEquals(401, call("POST", "/v1/command", token = null, body = "{\"cmd\":\"next\"}", contentType = "text/plain").code)
+        assertTrue(seen.isEmpty())
+        // header auth with a text/plain body keeps working
+        assertEquals(200, call("POST", "/v1/command", body = "{\"cmd\":\"pause\"}", contentType = "text/plain").code)
+        // body limit: header auth + oversized body is still 413
+        assertEquals(413, call("POST", "/v1/command", body = "x".repeat(5000), contentType = "text/plain").code)
     }
 
     @Test

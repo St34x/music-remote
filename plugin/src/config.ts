@@ -23,6 +23,10 @@ export type Settings = {
   eventLogSize: number;
   /** Storage key for the pairing token (SDK storage, not window.localStorage). */
   tokenStorageKey: string;
+  /** Diagnostics check (d): the helper port under a host name that is not in the app.json whitelist. */
+  diagAltHostUrl: string;
+  /** Diagnostics check (e): health URL of the community Media Bridge helper (not whitelisted). */
+  diagMediaBridgeHealthUrl: string;
 };
 
 export const defaultSettings: Settings = {
@@ -37,4 +41,6 @@ export const defaultSettings: Settings = {
   exitMode: 1,
   eventLogSize: 20,
   tokenStorageKey: 'bridgeToken',
+  diagAltHostUrl: 'http://localhost:28901',
+  diagMediaBridgeHealthUrl: 'http://127.0.0.1:8766/health',
 };

@@ -11,9 +11,12 @@
     <string name="new_token">New token</string>
     <string name="status_access_yes">Notification access: granted</string>
     <string name="status_access_no">Notification access: NOT granted</string>
-    <string name="status_server_running">Server: running on 127.0.0.1:%1$d</string>
-    <string name="status_server_stopped">Server: stopped</string>
-    <string name="status_server_error">Server: stopped (%1$s)</string>
+    <string name="status_server_running">Server running on %1$s:%2$d</string>
+    <string name="status_server_starting">Server starting\u2026</string>
+    <string name="status_server_stopped">Server stopped</string>
+    <string name="status_server_error">Server NOT running: %1$s</string>
+    <string name="status_no_response">no answer from the service (killed or blocked by the system?)</string>
+    <string name="status_warning">Warning: %1$s</string>
     <string name="status_now_nothing">Now: nothing</string>
     <string name="status_now_track">Now: %1$s \u2013 %2$s (%3$s)</string>
     <string name="open_notification_access">Notification access settings</string>

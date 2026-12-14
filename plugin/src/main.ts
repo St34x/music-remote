@@ -12,9 +12,13 @@ import { createBridgeClient } from './bridgeClient.ts';
 import { defaultSettings } from './config.ts';
 import { createController } from './controller.ts';
 import type { Controller } from './controller.ts';
+import { mountDiagPanel } from './diagPanel.ts';
+import { buildProbes, envLines, report, runChecks } from './diagnostics.ts';
+import type { ProbeResult } from './diagnostics.ts';
 import { actionFor, createDeduper, readInput } from './gestures.ts';
 import { linkText, mountPhonePage } from './phonePage.ts';
 import type { PhonePage } from './phonePage.ts';
+import { PLUGIN_VERSION, SDK_VERSION } from './version.ts';
 
 const settings = defaultSettings;
 const CONTAINER = { containerID: 1, containerName: 'main' };
@@ -65,6 +69,43 @@ async function createPage(bridge: EvenAppBridge, text: string): Promise<StartUpP
   return bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 1, textObject }));
 }
 
+/** Diagnostics panel on the phone page: environment facts, then the five checks on "Run checks". */
+function setupDiagnostics(getBridge: () => EvenAppBridge | null, getToken: () => string): () => Promise<void> {
+  let results: ProbeResult[] = [];
+  async function env(): Promise<string[]> {
+    const b = getBridge();
+    const info = b ? await withTimeout(b.getDeviceInfo().catch(() => null), BRIDGE_WAIT_MS) : null;
+    return envLines({
+      href: location.href,
+      origin: location.origin,
+      userAgent: navigator.userAgent,
+      secureContext: window.isSecureContext,
+      pluginVersion: PLUGIN_VERSION,
+      sdkVersion: SDK_VERSION,
+      bridge: b !== null,
+      deviceModel: info?.model ?? '',
+      tokenSet: getToken() !== '',
+    });
+  }
+  const show = async (): Promise<void> => panel.setText(report(await env(), results, getToken()));
+  const deps = {
+    fetchImpl: (u: string, i?: RequestInit) => fetch(u, i),
+    timeoutMs: settings.requestTimeoutMs,
+    now: () => Math.round(performance.now()),
+  };
+  const panel = mountDiagPanel(document, () => {
+    panel.setBusy(true);
+    void runChecks(buildProbes(settings, getToken()), deps)
+      .then((r) => {
+        results = r;
+        return show();
+      })
+      .finally(() => panel.setBusy(false));
+  });
+  void show();
+  return show;
+}
+
 function handleEvent(bridge: EvenAppBridge, ctl: Controller, page: PhonePage, ev: EvenHubEvent): void {
   if (ev.sysEvent?.eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) void ctl.pollNow();
   const input = readInput(ev);
@@ -92,9 +133,11 @@ async function main(): Promise<void> {
     void ctl?.resetAndPoll();
   });
   page.setStatus('Waiting for the app bridge');
+  const refreshDiag = setupDiagnostics(() => bridge, () => token);
   bridge = await withTimeout(waitForEvenAppBridge(), BRIDGE_WAIT_MS);
   if (bridge) token = (await bridge.getLocalStorage(settings.tokenStorageKey).catch(() => '')) ?? '';
   page.setToken(token);
+  void refreshDiag();
 
   const client = createBridgeClient({
     baseUrl: settings.helperBaseUrl,

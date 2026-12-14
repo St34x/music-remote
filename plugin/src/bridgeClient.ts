@@ -1,4 +1,9 @@
 // HTTP client for the helper app API v1 (loopback on the phone). No I/O besides the injected fetch.
+//
+// Simple mode only (docs/protocol.md, "Simple mode"): the token travels as `t` in the query (GET)
+// or in a text/plain JSON body (POST /v1/command). No custom header, so the WebView sends plain
+// CORS "simple requests" with no preflight, the same kind of request the community Now Playing
+// plugin uses to reach its loopback helper.
 
 export type PlayerState = 'playing' | 'paused' | 'stopped' | 'none' | 'no-access';
 
@@ -18,11 +23,14 @@ export type HelperState = {
 
 export type Command = 'play' | 'pause' | 'toggle' | 'next' | 'prev';
 
+/** helper-down: even the plain health GET fails; blocked: health works, authenticated calls do not. */
+export type Unreachable = { kind: 'unreachable'; reason: 'helper-down' | 'blocked'; error: string };
+
 export type StateResult =
   | { kind: 'state'; state: HelperState }
   | { kind: 'unchanged' }
   | { kind: 'unauthorized' }
-  | { kind: 'unreachable'; error: string }
+  | Unreachable
   | { kind: 'error'; status: number };
 
 export type CommandResult = { kind: 'ok' } | Exclude<StateResult, { kind: 'state' } | { kind: 'unchanged' }>;
@@ -41,6 +49,9 @@ export type BridgeClient = {
   state(since?: number): Promise<StateResult>;
   command(cmd: Command): Promise<CommandResult>;
 };
+
+/** An authenticated call before the token is added; `body` present = POST. */
+export type ApiRequest = { path: string; query: Record<string, string>; body?: Record<string, unknown> };
 
 const STATES: readonly PlayerState[] = ['playing', 'paused', 'stopped', 'none', 'no-access'];
 
@@ -71,35 +82,56 @@ export function parseState(body: unknown): HelperState | null {
   };
 }
 
+/** Path + query and fetch init for one authenticated simple-mode call (no custom headers). */
+export function buildRequest(req: ApiRequest, token: string): { path: string; init: RequestInit } {
+  const q = new URLSearchParams(req.query);
+  if (req.body === undefined) q.set('t', token);
+  const qs = q.toString();
+  const path = req.path + (qs ? `?${qs}` : '');
+  if (req.body === undefined) return { path, init: { method: 'GET' } };
+  const body = JSON.stringify({ ...req.body, t: token });
+  return { path, init: { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body } };
+}
+
 export function createBridgeClient(opts: ClientOptions): BridgeClient {
   const doFetch: FetchLike = opts.fetchImpl ?? ((url, init) => fetch(url, init));
 
-  async function request(path: string, init: RequestInit, auth: boolean): Promise<Response | string> {
-    const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
-    if (auth) headers['X-Bridge-Token'] = opts.getToken();
+  /** A Response, or the error text when fetch threw (network error, blocked, timeout). */
+  async function send(path: string, init: RequestInit): Promise<Response | string> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs);
     try {
-      return await doFetch(opts.baseUrl + path, { ...init, headers, signal: ctrl.signal, cache: 'no-store' });
+      return await doFetch(opts.baseUrl + path, { ...init, signal: ctrl.signal, cache: 'no-store' });
     } catch (e) {
-      return e instanceof Error ? e.message || e.name : String(e);
+      return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     } finally {
       clearTimeout(timer);
     }
   }
 
+  async function health(): Promise<boolean> {
+    const r = await send('/v1/health', { method: 'GET' });
+    if (typeof r === 'string' || !r.ok) return false;
+    const body: unknown = await r.json().catch(() => null);
+    return typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === true;
+  }
+
+  /** On a network failure, the health check tells "helper not running" from "blocked by the app". */
+  async function authed(req: ApiRequest): Promise<Response | Unreachable> {
+    const { path, init } = buildRequest(req, opts.getToken());
+    const r = await send(path, init);
+    if (typeof r !== 'string') return r;
+    const reason = (await health()) ? 'blocked' : 'helper-down';
+    return { kind: 'unreachable', reason, error: r };
+  }
+
   return {
-    async health() {
-      const r = await request('/v1/health', { method: 'GET' }, false);
-      if (typeof r === 'string' || !r.ok) return false;
-      const body: unknown = await r.json().catch(() => null);
-      return typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === true;
-    },
+    health,
 
     async state(since) {
-      const q = since === undefined ? '' : `?since=${since}`;
-      const r = await request('/v1/state' + q, { method: 'GET' }, true);
-      if (typeof r === 'string') return { kind: 'unreachable', error: r };
+      const query: Record<string, string> = since === undefined ? {} : { since: String(since) };
+      const r = await authed({ path: '/v1/state', query });
+      if (!(r instanceof Response)) return r;
       if (r.status === 304) return { kind: 'unchanged' };
       if (r.status === 401) return { kind: 'unauthorized' };
       if (!r.ok) return { kind: 'error', status: r.status };
@@ -108,13 +140,8 @@ export function createBridgeClient(opts: ClientOptions): BridgeClient {
     },
 
     async command(cmd) {
-      const init: RequestInit = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cmd }),
-      };
-      const r = await request('/v1/command', init, true);
-      if (typeof r === 'string') return { kind: 'unreachable', error: r };
+      const r = await authed({ path: '/v1/command', query: {}, body: { cmd } });
+      if (!(r instanceof Response)) return r;
       if (r.status === 401) return { kind: 'unauthorized' };
       if (!r.ok) return { kind: 'error', status: r.status };
       return { kind: 'ok' };

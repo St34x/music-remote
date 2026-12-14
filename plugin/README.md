@@ -18,9 +18,14 @@ at start; after that only its text is replaced (`textContainerUpgrade`).
 01:23 / 04:56
 ```
 
-When something is wrong the screen says so instead of going blank: `Helper not reachable`,
-`Pair: enter token on phone`, `Allow notification access in helper`, `Nothing playing`
-(and `Connecting to helper` before the first answer).
+When something is wrong the screen says so instead of going blank: `Helper not running` (even the
+plain health check fails), `Blocked by app` (health answers, the token call does not), `Wrong token`
+(401), `Helper error` (other HTTP status), `Pair: enter token on phone`, `Allow notification access
+in helper`, `Nothing playing` (and `Connecting to helper` before the first answer).
+
+Transport: simple mode only (`../docs/protocol.md`, "Simple mode"): the token goes as `?t=` on GETs
+and as `t` in a `text/plain` JSON body on `POST /v1/command`; no custom headers, so the WebView
+sends no CORS preflight.
 
 Input (glasses temples and ring alike; the source is logged):
 
@@ -32,8 +37,24 @@ Input (glasses temples and ring alike; the source is logged):
 | double click | exit (`shutDownPageContainer`, mode 1: the system asks the user) |
 
 Phone page (inside the Even app): helper token field + Save (stored with the SDK's
-`setLocalStorage`, not the WebView's localStorage), connection status, and the last 20 input
-events with their source.
+`setLocalStorage`, not the WebView's localStorage), connection status, a diagnostics panel, and
+the last 20 input events with their source.
+
+Diagnostics panel: plain, copyable text (Copy button) with the page `href`/`origin`, user agent,
+secure context, plugin and SDK version (the SDK does not expose the Even app version; the user
+agent may carry it), app bridge and glasses model. "Run checks" runs five requests one after
+another and prints for each the HTTP status (health bodies too) or the error name and message,
+with the elapsed ms, then a short reading of the results. The token is never printed.
+
+| check | request | shows |
+|---|---|---|
+| (a) | `GET http://127.0.0.1:28901/v1/health`, no headers | helper running and reachable by a simple request |
+| (b) | `GET /v1/state` with `X-Bridge-Token` (preflighted) | whether the app lets a preflight through |
+| (c) | `GET /v1/state?t=<token>`, no headers | the plugin's own transport |
+| (d) | `GET http://localhost:28901/v1/health` (not whitelisted) | whitelist enforcement |
+| (e) | `GET http://127.0.0.1:8766/health` (community Media Bridge port, not whitelisted) | whitelist enforcement against a known-good helper |
+
+The (d)/(e) URLs are settings (`diagAltHostUrl`, `diagMediaBridgeHealthUrl` in `src/config.ts`).
 
 Polling: `GET /v1/state?since=<rev>` every 1 s (304 = unchanged), every 5 s while the helper is
 unreachable or rejects the token, once more right after each command. Between polls the progress
@@ -46,11 +67,14 @@ counts up locally once a second. All intervals and limits are in `src/config.ts`
 | `app.json` | Even Hub manifest (package id, network whitelist) |
 | `index.html` | phone page markup; loads `src/main.ts` |
 | `src/main.ts` | wires SDK bridge, glasses page, controller, phone page |
-| `src/bridgeClient.ts` | HTTP client for the helper API |
+| `src/bridgeClient.ts` | HTTP client for the helper API (simple mode) |
 | `src/controller.ts` | polling, backoff, local progress, which screen to show |
 | `src/layout.ts` | glasses text: lines, truncation, byte budget |
 | `src/gestures.ts` | SDK event -> gesture + source -> command |
 | `src/phonePage.ts` | token form, status, event log |
+| `src/diagnostics.ts` | diagnostics checks and report text (pure) |
+| `src/diagPanel.ts` | diagnostics panel DOM: Run checks, Copy |
+| `src/version.ts` | plugin and SDK version shown in diagnostics |
 | `src/config.ts` | settings (intervals, limits, exit mode) |
 | `../tools/mock-helper.mjs` | fake helper for tests and desktop runs |
 
@@ -76,7 +100,7 @@ MOCK_HELPER_TOKEN=devtoken node tools/mock-helper.mjs --mode no-access   # or --
 
 `--port`, `--host` and `--mode normal|none|no-access` are optional. It serves three fake tracks,
 advances the position while playing, and implements health, state (with `since` / 304), command,
-the token check (401) and CORS.
+the token check (401; header or simple mode) and CORS.
 
 Simulator: `@evenrealities/evenhub-simulator` 0.9.5 is a desktop app (WebKitGTK on Linux) with an
 automation API (`--automation-port`). It needs `libwebkit2gtk-4.1` and a display, so it does not
@@ -118,7 +142,8 @@ on a phone.
 2. Upload the package as a new app: `npx evenhub create music-remote.ehpk --name "Music Remote"
    --tagline "Now playing and controls"` (later versions: bump `version` in `app.json`, pack again,
    `npx evenhub upload music-remote.ehpk -m "what changed"`).
-3. Put the build on the beta channel: `npx evenhub promote 0.1.0 --to beta`.
+3. Put the build on the beta channel: `npx evenhub promote 0.1.1 --to beta` (the version in
+   `app.json`).
 4. Invite yourself as a tester: `npx evenhub testers add <your account email>`, then accept the
    invitation from the email (it expires after seven days).
 5. On the phone, install the app from the beta channel in the Even app. The README says

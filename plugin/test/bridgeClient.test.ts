@@ -1,14 +1,32 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBridgeClient, parseState } from '../src/bridgeClient.ts';
+import { buildRequest, createBridgeClient, parseState } from '../src/bridgeClient.ts';
+import type { FetchLike } from '../src/bridgeClient.ts';
 import { startMockHelper } from '../../tools/mock-helper.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef';
 
+/** CORS-safelisted request headers for a simple request (no preflight). */
+const SAFE_HEADERS = new Set(['accept', 'accept-language', 'content-language', 'content-type']);
+const SAFE_TYPES = new Set(['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']);
+
+function assertSimpleRequest(init: RequestInit | undefined): void {
+  assert.ok(['GET', 'POST', 'HEAD'].includes(init?.method ?? 'GET'), 'simple method');
+  for (const [k, v] of Object.entries((init?.headers as Record<string, string> | undefined) ?? {})) {
+    assert.ok(SAFE_HEADERS.has(k.toLowerCase()), `header ${k} would trigger a preflight`);
+    if (k.toLowerCase() === 'content-type') assert.ok(SAFE_TYPES.has(v.split(';')[0].trim()), `content-type ${v}`);
+  }
+}
+
 describe('bridge client against the mock helper', () => {
   let mock: { url: string; close(): Promise<void>; setMode(m: string): void };
   let token = TOKEN;
-  const client = () => createBridgeClient({ baseUrl: mock.url, timeoutMs: 2000, getToken: () => token });
+  const seen: { url: string; init?: RequestInit }[] = [];
+  const spyFetch: FetchLike = (url, init) => {
+    seen.push({ url, init });
+    return fetch(url, init);
+  };
+  const client = () => createBridgeClient({ baseUrl: mock.url, timeoutMs: 2000, getToken: () => token, fetchImpl: spyFetch });
 
   before(async () => {
     mock = await startMockHelper({ token: TOKEN, port: 0, log: null });
@@ -81,7 +99,7 @@ describe('bridge client against the mock helper', () => {
     mock.setMode('normal');
   });
 
-  it('CORS preflight is answered', async () => {
+  it('CORS preflight is still answered (header clients)', async () => {
     const r = await fetch(mock.url + '/v1/state', { method: 'OPTIONS' });
     assert.equal(r.status, 204);
     assert.equal(r.headers.get('access-control-allow-origin'), '*');
@@ -92,32 +110,70 @@ describe('bridge client against the mock helper', () => {
     const r = await client().command('explode' as never);
     assert.deepEqual(r, { kind: 'error', status: 400 });
   });
+
+  it('every request the client sent was a CORS simple request (no preflight)', () => {
+    assert.ok(seen.length > 10);
+    for (const s of seen) assertSimpleRequest(s.init);
+    assert.ok(seen.some((s) => s.init?.method === 'POST'));
+  });
 });
 
-describe('bridge client failure paths', () => {
-  it('unreachable helper gives unreachable, health false', async () => {
-    const c = createBridgeClient({ baseUrl: 'http://127.0.0.1:9', timeoutMs: 1000, getToken: () => 'x' });
-    assert.equal((await c.state()).kind, 'unreachable');
-    assert.equal((await c.command('next')).kind, 'unreachable');
-    assert.equal(await c.health(), false);
+describe('bridge client simple-mode wire format', () => {
+  it('GET carries since and t in the query and no headers', () => {
+    const { path, init } = buildRequest({ path: '/v1/state', query: { since: '7' } }, 'a b&c');
+    assert.equal(path, '/v1/state?since=7&t=a+b%26c');
+    assert.deepEqual(init, { method: 'GET' });
   });
 
-  it('timeout gives unreachable', async () => {
-    const hang = (_u: string, init?: RequestInit) =>
-      new Promise<Response>((_r, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
-    const c = createBridgeClient({ baseUrl: 'http://x', timeoutMs: 50, getToken: () => 'x', fetchImpl: hang });
-    assert.deepEqual(await c.state(), { kind: 'unreachable', error: 'aborted' });
+  it('POST /v1/command is text/plain JSON with cmd and t', () => {
+    const { path, init } = buildRequest({ path: '/v1/command', query: {}, body: { cmd: 'next' } }, 'tok');
+    assert.equal(path, '/v1/command');
+    assert.deepEqual(init, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"cmd":"next","t":"tok"}' });
   });
 
-  it('sends the token header and since parameter', async () => {
-    const seen: { url: string; token?: string }[] = [];
+  it('state sends since and t, no X-Bridge-Token', async () => {
+    const seen: { url: string; init?: RequestInit }[] = [];
     const spy = async (url: string, init?: RequestInit) => {
-      seen.push({ url, token: (init?.headers as Record<string, string>)['X-Bridge-Token'] });
+      seen.push({ url, init });
       return new Response(null, { status: 304 });
     };
     const c = createBridgeClient({ baseUrl: 'http://h', timeoutMs: 100, getToken: () => 'tok', fetchImpl: spy });
     assert.deepEqual(await c.state(7), { kind: 'unchanged' });
-    assert.deepEqual(seen, [{ url: 'http://h/v1/state?since=7', token: 'tok' }]);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, 'http://h/v1/state?since=7&t=tok');
+    assert.equal(seen[0].init?.headers, undefined);
+  });
+});
+
+describe('bridge client failure paths', () => {
+  it('helper not running: reason helper-down, health false', async () => {
+    const c = createBridgeClient({ baseUrl: 'http://127.0.0.1:9', timeoutMs: 1000, getToken: () => 'x' });
+    const s = await c.state();
+    assert.equal(s.kind === 'unreachable' && s.reason, 'helper-down');
+    const k = await c.command('next');
+    assert.equal(k.kind === 'unreachable' && k.reason, 'helper-down');
+    assert.equal(await c.health(), false);
+  });
+
+  it('health works but the token call fails at the network level: reason blocked', async () => {
+    const mock = await startMockHelper({ token: 'tok', port: 0, log: null });
+    try {
+      const blockTokenCalls: FetchLike = (url, init) =>
+        url.includes('/v1/health') ? fetch(url, init) : Promise.reject(new TypeError('Failed to fetch'));
+      const c = createBridgeClient({ baseUrl: mock.url, timeoutMs: 1000, getToken: () => 'tok', fetchImpl: blockTokenCalls });
+      assert.deepEqual(await c.state(), { kind: 'unreachable', reason: 'blocked', error: 'TypeError: Failed to fetch' });
+      const k = await c.command('toggle');
+      assert.equal(k.kind === 'unreachable' && k.reason, 'blocked');
+    } finally {
+      await mock.close();
+    }
+  });
+
+  it('timeout gives unreachable with the abort error', async () => {
+    const hang = (_u: string, init?: RequestInit) =>
+      new Promise<Response>((_r, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+    const c = createBridgeClient({ baseUrl: 'http://x', timeoutMs: 50, getToken: () => 'x', fetchImpl: hang });
+    assert.deepEqual(await c.state(), { kind: 'unreachable', reason: 'helper-down', error: 'Error: aborted' });
   });
 
   it('parseState rejects malformed bodies', () => {

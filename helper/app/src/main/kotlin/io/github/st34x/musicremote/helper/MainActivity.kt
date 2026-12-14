@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Button
 import android.widget.Switch
@@ -26,6 +27,9 @@ class MainActivity : Activity() {
     private lateinit var switchView: Switch
     private lateinit var tokenView: TextView
     private lateinit var statusView: TextView
+    private lateinit var serverView: TextView
+    private var defaultTextColor = 0
+    private var startRequestedAt = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var updating = false
 
@@ -46,15 +50,21 @@ class MainActivity : Activity() {
         switchView = findViewById(R.id.switch_bridge)
         tokenView = findViewById(R.id.token)
         statusView = findViewById(R.id.status)
+        serverView = findViewById(R.id.server_state)
+        defaultTextColor = serverView.currentTextColor
 
         switchView.setOnCheckedChangeListener { _, checked ->
             if (updating) return@setOnCheckedChangeListener
+            Prefs.setEnabled(this, checked) // persisted: BootReceiver restarts the service only while this is on
             if (checked) {
                 requestNotificationPermission()
-                BridgeService.start(this)
+                startRequestedAt = SystemClock.elapsedRealtime()
+                BridgeService.start(this, manual = true) // never throws; failures show in the server line
             } else {
+                startRequestedAt = 0L
                 BridgeService.stop(this)
             }
+            refresh()
             ui.postDelayed({ refresh() }, 400)
         }
         findViewById<Button>(R.id.copy).setOnClickListener { copyToken() }
@@ -74,6 +84,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Second line of defence behind BootReceiver: the switch says on but nothing serves (killed by the
+        // system, a restart the receiver missed): opening the app puts it back instead of leaving a switch that lies.
+        if (Prefs.enabled(this) && !BridgeService.running) {
+            startRequestedAt = SystemClock.elapsedRealtime()
+            BridgeService.start(this)
+        }
         ui.post(tick)
     }
 
@@ -83,19 +99,34 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        val running = BridgeService.running
+        val enabled = Prefs.enabled(this)
+        val err = if (running) null else BridgeService.error ?: Prefs.lastError(this)
+        val waiting = SystemClock.elapsedRealtime() - startRequestedAt
         updating = true
-        switchView.isChecked = BridgeService.running
+        switchView.isChecked = enabled
         updating = false
         tokenView.text = tokens.get()
 
         val access = if (repo.hasAccess()) R.string.status_access_yes else R.string.status_access_no
-        val err = BridgeService.error
         val server =
             when {
-                BridgeService.running -> getString(R.string.status_server_running, Config.PORT)
+                running -> getString(R.string.status_server_running, Config.BIND_HOST, Config.PORT)
                 err != null -> getString(R.string.status_server_error, err)
+                enabled && startRequestedAt != 0L && waiting < START_WAIT_MS -> getString(R.string.status_server_starting)
+                enabled -> getString(R.string.status_server_error, getString(R.string.status_no_response))
                 else -> getString(R.string.status_server_stopped)
             }
+        serverView.text = server
+        serverView.setTextColor(
+            when {
+                running -> COLOR_OK
+                server == getString(R.string.status_server_stopped) || server == getString(R.string.status_server_starting) ->
+                    defaultTextColor
+                else -> COLOR_ERROR
+            },
+        )
+        val warn = BridgeService.warning?.let { "\n" + getString(R.string.status_warning, it) }.orEmpty()
         val st = repo.state()
         val now =
             if (st.state == PlayState.NONE || st.state == PlayState.NO_ACCESS || st.title.isEmpty()) {
@@ -103,7 +134,7 @@ class MainActivity : Activity() {
             } else {
                 getString(R.string.status_now_track, st.title, st.artist.ifEmpty { "?" }, st.state)
             }
-        statusView.text = listOf(getString(access), server, now).joinToString("\n")
+        statusView.text = listOf(getString(access), now).joinToString("\n") + warn
     }
 
     private fun copyToken() {
@@ -135,5 +166,8 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REFRESH_MS = 1000L
+        const val START_WAIT_MS = 8000L
+        const val COLOR_OK = 0xFF1B7F3B.toInt()
+        const val COLOR_ERROR = 0xFFC62828.toInt()
     }
 }

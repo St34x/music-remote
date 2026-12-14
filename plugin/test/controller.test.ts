@@ -59,8 +59,10 @@ const playing = { rev: 3, playing: true, state: 'playing' as const, pkg: 'p', ti
 describe('controller', () => {
   it('deriveView picks error screens before track data', () => {
     assert.equal(deriveView('unpaired', playing, 0).kind, 'unpaired');
-    assert.equal(deriveView('unauthorized', playing, 0).kind, 'unpaired');
-    assert.equal(deriveView('unreachable', playing, 0).kind, 'unreachable');
+    assert.equal(deriveView('unauthorized', playing, 0).kind, 'wrong-token');
+    assert.equal(deriveView('helper-down', playing, 0).kind, 'helper-down');
+    assert.equal(deriveView('blocked', playing, 0).kind, 'blocked');
+    assert.equal(deriveView('helper-error', playing, 0).kind, 'helper-error');
     assert.equal(deriveView('ok', null, 0).kind, 'connecting');
     assert.equal(deriveView('ok', { ...playing, state: 'no-access' }, 0).kind, 'no-access');
     assert.equal(deriveView('ok', { ...playing, state: 'none' }, 0).kind, 'nothing');
@@ -84,20 +86,46 @@ describe('controller', () => {
     ctl.stop();
   });
 
-  it('backs off to 5 s while unreachable and recovers', async () => {
+  it('backs off to 5 s while the helper is not running and recovers', async () => {
     const ft = fakeTimers();
-    const client = scripted([{ kind: 'unreachable', error: 'x' }]);
+    const client = scripted([{ kind: 'unreachable', reason: 'helper-down', error: 'x' }]);
     const links: string[] = [];
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
     ctl.start();
     await ft.advance(0);
-    assert.equal(ctl.text, 'Music\nHelper not reachable');
+    assert.equal(ctl.text, 'Music\nHelper not running');
     await ft.advance(4900);
     assert.equal(client.calls.length, 1);
     await ft.advance(200);
     assert.equal(client.calls.length, 2);
-    assert.deepEqual(links, ['unreachable']);
+    assert.deepEqual(links, ['helper-down']);
     ctl.stop();
+  });
+
+  it('glasses text per failure: blocked, wrong token, helper error, then back to the track', async () => {
+    const ft = fakeTimers();
+    const client = scripted([
+      { kind: 'unreachable', reason: 'blocked', error: 'TypeError: Failed to fetch' },
+      { kind: 'unauthorized' },
+      { kind: 'error', status: 500 },
+      { kind: 'state', state: playing },
+    ]);
+    const texts: string[] = [];
+    const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: (t) => texts.push(t), timers: ft.timers });
+    ctl.start();
+    await ft.advance(15000);
+    assert.deepEqual(texts.slice(1, 5), ['Music\nBlocked by app', 'Music\nWrong token', 'Music\nHelper error', '> Music\nT\nA\n00:10 / 01:00']);
+    ctl.stop();
+  });
+
+  it('a failed command sets the link from its reason', async () => {
+    const client = scripted([{ kind: 'unreachable', reason: 'helper-down', error: 'x' }]);
+    client.command = async () => ({ kind: 'unreachable', reason: 'blocked', error: 'x' });
+    const links: string[] = [];
+    const ft = fakeTimers();
+    const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
+    await ctl.command('toggle');
+    assert.deepEqual(links, ['blocked', 'helper-down']);
   });
 
   it('no token: shows the pairing text and does not call the helper', async () => {

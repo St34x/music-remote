@@ -17,7 +17,10 @@ describe('layout', () => {
 
   it('every error state is shown as text, never blank', () => {
     const cases: [View, string][] = [
-      [{ kind: 'unreachable' }, 'Helper not reachable'],
+      [{ kind: 'helper-down' }, 'Helper not running'],
+      [{ kind: 'blocked' }, 'Blocked by app'],
+      [{ kind: 'helper-error' }, 'Helper error'],
+      [{ kind: 'wrong-token' }, 'Wrong token'],
       [{ kind: 'unpaired' }, 'Pair: enter token on phone'],
       [{ kind: 'no-access' }, 'Allow notification access in helper'],
       [{ kind: 'nothing' }, 'Nothing playing'],

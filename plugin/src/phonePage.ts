@@ -10,8 +10,10 @@ export type PhonePage = {
 const LINK_TEXT: Record<Link, string> = {
   connecting: 'Connecting to helper',
   ok: 'Connected to helper',
-  unreachable: 'Helper not reachable',
-  unauthorized: 'Token rejected by helper',
+  'helper-down': 'Helper not running (health check failed)',
+  blocked: 'Blocked by app (health works, token calls fail)',
+  'helper-error': 'Helper error (unexpected HTTP status)',
+  unauthorized: 'Wrong token (rejected by helper)',
   unpaired: 'No token saved',
 };
 

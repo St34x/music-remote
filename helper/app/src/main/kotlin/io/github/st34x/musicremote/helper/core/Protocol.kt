@@ -89,14 +89,37 @@ class ApiHandler(
             return if (method == "GET") respond(200, "{\"ok\":true,\"v\":1}") else methodNotAllowed("GET")
         }
 
-        val given = req.headers.entries.firstOrNull { it.key.equals(TOKEN_HEADER, ignoreCase = true) }?.value
-        if (!Token.constantTimeEquals(given, token())) return error(401, "unauthorized")
+        if (!authorized(req, method)) return error(401, "unauthorized")
 
         return when (path) {
             STATE_PATH -> if (method == "GET") state(req) else methodNotAllowed("GET")
             COMMAND_PATH -> if (method == "POST") command(req) else methodNotAllowed("POST")
             else -> error(404, "not-found")
         }
+    }
+
+    /**
+     * The token may come from the `X-Bridge-Token` header, from the query parameter `t`, or (POST)
+     * from the field `t` of the JSON body. The last two exist because a custom header forces a CORS
+     * preflight that some WebViews block; query and `text/plain` bodies are "simple" requests.
+     * Every presented credential is compared in constant time; any one matching is enough.
+     * The token is never logged or echoed.
+     */
+    private fun authorized(req: ApiRequest, method: String): Boolean {
+        val expected = token()
+        val header = req.headers.entries.firstOrNull { it.key.equals(TOKEN_HEADER, ignoreCase = true) }?.value
+        val query = req.query[TOKEN_PARAM]
+        val body = if (method == "POST") bodyToken(req.body) else null
+        var ok = false
+        for (given in listOf(header, query, body)) {
+            if (Token.constantTimeEquals(given, expected)) ok = true
+        }
+        return ok
+    }
+
+    private fun bodyToken(body: String?): String? {
+        if (body == null || body.length > MAX_BODY_CHARS) return null
+        return Json.parseFlatObject(body)?.get(TOKEN_PARAM) as? String
     }
 
     private fun state(req: ApiRequest): ApiResponse {
@@ -131,6 +154,7 @@ class ApiHandler(
         const val STATE_PATH = "/v1/state"
         const val COMMAND_PATH = "/v1/command"
         const val TOKEN_HEADER = "X-Bridge-Token"
+        const val TOKEN_PARAM = "t"
         const val MAX_BODY_CHARS = 4096
         const val CONTENT_TYPE = "application/json; charset=utf-8"
 

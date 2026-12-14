@@ -1,10 +1,12 @@
-# Music Remote Helper (spike)
+# Music Remote Helper (spike, 0.1.1)
 
 A small Android app that lets the music-remote glasses plugin, running inside the Even app on the same phone, read and control what the phone is playing. It follows the YouTube Music media session (else the first playing one) and serves a token-protected HTTP API on `127.0.0.1:28901`. The API contract is in [`../docs/protocol.md`](../docs/protocol.md).
 
-- App label: Music Remote Helper. Package / applicationId: `io.github.st34x.musicremote.helper`.
+- App label: Music Remote Helper. Package / applicationId: `io.github.st34x.musicremote.helper`. Version 0.1.1 (versionCode 2).
 - `MediaListenerService` is an empty `NotificationListenerService`; it exists only so `MediaSessionManager.getActiveSessions(ComponentName)` is allowed. No notification is read.
-- `BridgeService` is a foreground service (type `specialUse`, notification "Music Remote Helper running") that owns the NanoHTTPD server and the `MediaRepo`. `START_STICKY`.
+- `BridgeService` is a foreground service (type `specialUse` with an untyped fallback, notification "Music Remote Helper running") that owns the NanoHTTPD server and the `MediaRepo`. `START_STICKY`, `ACTION_START` / `ACTION_STOP` intents. The start path follows the MIT-licensed Media Bridge app (see [`NOTICE`](NOTICE)).
+- The **Bridge on** switch is remembered (`Prefs`); `BootReceiver` starts the service again after a reboot or an app update only while the switch is on.
+- Nothing fails silently: a start failure is kept (also across process death) and the main screen shows `Server running on 127.0.0.1:28901`, `Server starting…`, `Server stopped`, or `Server NOT running: <reason>`.
 - The server binds `127.0.0.1` only. The token (128 bit, hex) is made on first start and kept in app-private SharedPreferences (plain, not encrypted: `EncryptedSharedPreferences` would need another dependency).
 - Settings are constants in `Config.kt`: `PORT = 28901`, `PREFERRED_PLAYER_PACKAGE`.
 
@@ -53,17 +55,17 @@ Full contract: [`../docs/protocol.md`](../docs/protocol.md).
 - `GET /v1/health` (no token) gives `{"ok":true,"v":1}`.
 - `GET /v1/state[?since=<rev>]` gives `{rev, playing, state, pkg, title, artist, album, pos, dur}`; `304` when `since` equals the current `rev`. `state` is `playing|paused|stopped|none|no-access`.
 - `POST /v1/command` with `{"cmd":"play|pause|toggle|next|prev"}` gives `{"ok":true}`, or `400` for an unknown command.
-- Every call except health needs the header `X-Bridge-Token`, else `401`. All responses carry CORS headers; `OPTIONS` gives `204`.
+- Every call except health needs the token: the header `X-Bridge-Token`, or (simple mode, no CORS preflight) `?t=<token>` in the query or the field `t` in the POST JSON body (`Content-Type: text/plain` works). Any one matching is enough, else `401`. All responses carry CORS headers; `OPTIONS` gives `204`.
 
-Quick check from a computer with adb: `adb forward tcp:28901 tcp:28901`, then `curl -H "X-Bridge-Token: <token>" http://127.0.0.1:28901/v1/state`.
+Quick check from a computer with adb: `adb forward tcp:28901 tcp:28901`, then `curl "http://127.0.0.1:28901/v1/state?t=<token>"` or `curl -H "X-Bridge-Token: <token>" http://127.0.0.1:28901/v1/state`.
 
 ## Notes and known limits
 
 - `network_security_config` allows cleartext only to `localhost` and `127.0.0.1`. It affects connections the app makes itself; the server does not need it, it is a defence-in-depth default.
 - The server also answers `Access-Control-Allow-Private-Network: true` so a Chromium WebView's private-network preflight passes.
-- Not done in the spike: boot receiver, like/seek, WebSocket, release signing. Target API 37 needs a re-check of loopback access (`ACCESS_LOCAL_NETWORK`).
+- Not done in the spike: like/seek, WebSocket, release signing. Target API 37 needs a re-check of loopback access (`ACCESS_LOCAL_NETWORK`).
 - Not yet verified: the app on a real phone with YouTube Music; the unit tests run on the JVM.
 
 ## Tests
 
-JVM unit tests (39): token generation and check, constant-time compare, command parsing, state JSON shape and escaping, 304 logic, CORS/OPTIONS, session choice, flat JSON parser, and an end-to-end test that starts the NanoHTTPD adapter on an ephemeral loopback port and talks real HTTP to it (including a check that non-loopback addresses of the machine are refused).
+JVM unit tests (54): token generation and check, constant-time compare, simple-mode auth (query and body token, wrong/missing token, oversized body), command parsing, state JSON shape and escaping, 304 logic, CORS/OPTIONS, session choice, flat JSON parser, and an end-to-end test that starts the NanoHTTPD adapter on an ephemeral loopback port and talks real HTTP to it (including `text/plain` simple-mode POSTs and a check that non-loopback addresses of the machine are refused).
