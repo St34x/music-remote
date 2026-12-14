@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top-level filled button (Copy log): mr_accent, r 12. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/mr_ripple_on_accent">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/mr_accent" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</ripple>

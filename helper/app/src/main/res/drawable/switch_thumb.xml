@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Server switch thumb. The Switch is 2 x the thumb's 26 dp wide (= the 52 dp track) and moves the thumb box by
+     26 dp; the circle sits in the box so that on = 24 dp mr_on_accent circle 4 dp from the right end of the track,
+     off = 16 dp mr_outline circle 8 dp from the left end (helper-v1 spec 2.2). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <layer-list>
+            <item android:width="26dp" android:height="32dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#00000000" />
+                </shape>
+            </item>
+            <item android:left="-2dp" android:top="4dp" android:width="24dp" android:height="24dp">
+                <shape android:shape="oval">
+                    <solid android:color="@color/mr_on_accent" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item android:width="26dp" android:height="32dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#00000000" />
+                </shape>
+            </item>
+            <item android:left="8dp" android:top="8dp" android:width="16dp" android:height="16dp">
+                <shape android:shape="oval">
+                    <solid android:color="@color/mr_outline" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

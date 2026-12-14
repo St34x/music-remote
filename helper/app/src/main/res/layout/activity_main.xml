@@ -1,105 +1,372 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Main screen (helper-v1 spec 2). Frame dp in comments are the spec's values (status bar 0..24 included). -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
-    android:clipToPadding="false"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:clipToPadding="false">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingBottom="16dp">
 
-        <Switch
-            android:id="@+id/switch_bridge"
+        <!-- 2.1 header, y 24..80 -->
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:text="@string/switch_bridge"
-            android:textSize="18sp" />
+            android:layout_height="56dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/token_label" />
+            <TextView
+                style="@style/MrText.Header"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="64dp"
+                android:accessibilityHeading="true"
+                android:text="@string/app_name" />
 
-        <TextView
-            android:id="@+id/token"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textIsSelectable="true"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            <io.github.st34x.musicremote.helper.PixelIconView
+                android:id="@+id/open_diagnostics"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical|end"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_glyph_button"
+                android:clickable="true"
+                android:contentDescription="@string/diagnostics"
+                android:focusable="true"
+                android:padding="12dp"
+                android:src="@drawable/ic_mr_diagnostics"
+                android:tint="@color/mr_on" />
+        </FrameLayout>
 
+        <!-- 2.2 server card, 16, 88, 328 x 72 -->
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:id="@+id/server_card"
+            style="@style/MrCard"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/bg_row"
+            android:gravity="center_vertical"
+            android:minHeight="72dp"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
 
-            <Button
-                android:id="@+id/copy"
+            <FrameLayout
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="noHideDescendants">
+
+                <View
+                    android:id="@+id/server_dot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_gravity="center" />
+            </FrameLayout>
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:text="@string/copy" />
+                android:orientation="vertical"
+                android:paddingTop="14dp"
+                android:paddingBottom="12dp">
 
-            <Button
-                android:id="@+id/new_token"
-                android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/server_title"
+                    style="@style/MrText.Title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite" />
+
+                <TextView
+                    android:id="@+id/server_sub"
+                    style="@style/MrText.Sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/server_switch"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/new_token" />
+                android:background="@null"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:showText="false"
+                android:switchMinWidth="52dp"
+                android:thumb="@drawable/switch_thumb"
+                android:track="@drawable/switch_track" />
         </LinearLayout>
 
+        <!-- 2.3 now playing card, 16, 176, 328 x 168 -->
+        <LinearLayout
+            android:id="@+id/now_card"
+            style="@style/MrCard"
+            android:layout_marginTop="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="112dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="16dp">
+
+                <FrameLayout
+                    android:layout_width="80dp"
+                    android:layout_height="80dp">
+
+                    <ImageView
+                        android:id="@+id/art"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_art"
+                        android:clipToOutline="true"
+                        android:scaleType="centerCrop" />
+
+                    <io.github.st34x.musicremote.helper.PixelIconView
+                        android:id="@+id/art_placeholder"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.55"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_mr_note"
+                        android:tint="@color/mr_muted" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/meta_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="16dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <io.github.st34x.musicremote.helper.PixelIconView
+                            android:id="@+id/meta_icon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_mr_eq"
+                            android:tint="@color/mr_muted" />
+
+                        <TextView
+                            android:id="@+id/meta_text"
+                            style="@style/MrText.Sub"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/now_title"
+                        style="@style/MrText.Title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp" />
+
+                    <TextView
+                        android:id="@+id/now_sub"
+                        style="@style/MrText.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="2" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                style="@style/MrDivider"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp" />
+
+            <LinearLayout
+                android:id="@+id/audio_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="55dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
+
+                <io.github.st34x.musicremote.helper.PixelIconView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mr_vol_up"
+                    android:tint="@color/mr_on" />
+
+                <TextView
+                    style="@style/MrText.Title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:text="@string/audio_output" />
+
+                <TextView
+                    android:id="@+id/audio_value"
+                    style="@style/MrText.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 2.4 pairing card, label baseline 375, card 16, 388, 328 x 176 -->
         <TextView
-            android:id="@+id/server_state"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:textIsSelectable="true"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            style="@style/MrSectionLabel"
+            android:text="@string/token_label" />
 
+        <LinearLayout
+            style="@style/MrCard"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_field"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:paddingStart="12dp">
+
+                <io.github.st34x.musicremote.helper.PixelIconView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mr_key"
+                    android:tint="@color/mr_muted" />
+
+                <TextView
+                    android:id="@+id/token_value"
+                    style="@style/MrText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/token_show"
+                    style="@style/MrText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_row"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical|end"
+                    android:minWidth="48dp"
+                    android:minHeight="56dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/show"
+                    android:textColor="@color/mr_muted"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/MrText.Hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="11dp"
+                android:text="@string/token_hint" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="15dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/copy"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_filled"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_copy_token"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <io.github.st34x.musicremote.helper.PixelIconView
+                        android:id="@+id/copy_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_mr_copy"
+                        android:tint="@color/mr_on_accent" />
+
+                    <TextView
+                        android:id="@+id/copy_label"
+                        style="@style/MrText.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:importantForAccessibility="no"
+                        android:text="@string/copy"
+                        android:textColor="@color/mr_on_accent" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/new_token"
+                    style="@style/MrText.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_outlined"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/new_token" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 2.5 setup card, label baseline 595, card 16, 608, 328 x 144 -->
         <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:lineSpacingMultiplier="1.2"
-            android:textSize="16sp" />
+            style="@style/MrSectionLabel"
+            android:text="@string/setup_label" />
 
-        <Button
-            android:id="@+id/open_access"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/open_notification_access" />
+        <LinearLayout style="@style/MrCard">
 
-        <Button
-            android:id="@+id/open_battery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/open_battery" />
+            <include
+                android:id="@+id/row_access"
+                layout="@layout/row_setup" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/activity_title"
-            android:textStyle="bold" />
+            <View
+                style="@style/MrDivider"
+                android:layout_marginStart="56dp" />
 
-        <TextView
-            android:id="@+id/activity_log"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textIsSelectable="true"
-            android:textSize="12sp" />
+            <include
+                android:id="@+id/row_battery"
+                layout="@layout/row_setup" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

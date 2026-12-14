@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 /**
  * The last [capacity] things the helper did or saw, newest first, each stamped HH:mm:ss: every command
  * received (with its source and what was sent to the player), refused command calls, and every change of
- * the followed session's play state. Shown on the main screen so a report can say whether a pause came
+ * the followed session's play state. Shown on the Diagnostics page so a report can say whether a pause came
  * from us (a command line right before it) or from the player / the system (a state line with no command).
  * Thread-safe: the HTTP threads, the media callbacks (main thread) and the UI all use [shared].
  */
@@ -38,12 +38,6 @@ class ActivityLog(
 
         /** Separate buffer for audio-route lines, so player churn can never push command lines out of [shared]. */
         val audio = ActivityLog()
-
-        /** Both buffers as one screen text: command lines first, then the audio route lines under a header. */
-        fun screenText(commands: List<String>, audioLines: List<String>, empty: String, audioHeader: String): String {
-            val head = if (commands.isEmpty()) empty else commands.joinToString("\n")
-            return if (audioLines.isEmpty()) head else head + "\n" + audioHeader + "\n" + audioLines.joinToString("\n")
-        }
 
         /** Client-supplied text made safe for one log line: printable ASCII only, at most [max] chars. */
         fun clean(text: String, max: Int = 48): String {

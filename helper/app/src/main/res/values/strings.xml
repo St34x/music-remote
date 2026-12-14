@@ -4,26 +4,71 @@
     <string name="notif_channel_name">Bridge status</string>
     <string name="notif_title">Music Remote Helper running</string>
     <string name="notif_text">Local bridge on 127.0.0.1:%1$d</string>
-    <string name="switch_bridge">Server on</string>
     <string name="token_label">Pairing token</string>
     <string name="copy">Copy</string>
-    <string name="copied">Token copied</string>
     <string name="new_token">New token</string>
-    <string name="status_access_yes">Notification access: granted</string>
-    <string name="status_access_no">Notification access: NOT granted</string>
-    <string name="status_server_running">Server running on %1$s:%2$d</string>
-    <string name="status_server_starting">Server starting\u2026</string>
-    <string name="status_server_stopped">Server stopped</string>
-    <string name="status_server_error">Server NOT running: %1$s</string>
-    <string name="status_no_response">no answer from the service (killed or blocked by the system?)</string>
-    <string name="status_warning">Warning: %1$s</string>
-    <string name="status_now_nothing">Now: nothing</string>
-    <string name="status_now_track">Now: %1$s \u2013 %2$s (%3$s)</string>
-    <string name="open_notification_access">Notification access settings</string>
-    <string name="open_battery">Battery optimisation settings</string>
-    <string name="status_audio_on">Audio output now: playing</string>
-    <string name="status_audio_off">Audio output now: silent</string>
-    <string name="activity_title">Activity (newest first: commands received, player state changes)</string>
-    <string name="activity_empty">nothing yet</string>
-    <string name="activity_audio_header">-- audio route (last 20) --</string>
+
+    <!-- Server card -->
+    <string name="server_label">Server</string>
+    <string name="server_running">Server running</string>
+    <string name="server_address">%1$s:%2$d \u00b7 this phone only</string>
+    <string name="server_starting">Starting\u2026</string>
+    <string name="server_off">Server off</string>
+    <string name="server_off_sub">Music Remote can\'t connect</string>
+    <string name="server_error">Server not running</string>
+    <string name="server_no_response">No answer from the service</string>
+
+    <!-- Now playing card -->
+    <string name="now_playing_state">%1$s \u00b7 %2$s</string>
+    <string name="state_playing">Playing</string>
+    <string name="state_paused">Paused</string>
+    <string name="now_nothing">Nothing playing</string>
+    <string name="now_nothing_sub">Start music in any app on this phone</string>
+    <string name="now_no_access">Can\'t see the music</string>
+    <string name="now_no_access_sub">Allow notification access under Setup</string>
+    <string name="audio_output">Audio output</string>
+    <string name="audio_on">Sound on</string>
+    <string name="audio_off">Silent</string>
+
+    <!-- Pairing card and the New token dialog -->
+    <string name="token_hint">Paste it into Music Remote in the Even app.</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="copied">Copied</string>
+    <string name="token_copied">Token copied</string>
+    <string name="new_token_title">Make a new token?</string>
+    <string name="new_token_body">Music Remote stops working until you paste the new token into it.</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Setup card -->
+    <string name="setup_label">Setup</string>
+    <string name="access_title">Notification access</string>
+    <string name="access_ok">Allowed \u00b7 sees what plays</string>
+    <string name="access_missing">Needed to see and control music</string>
+    <string name="battery_title">Battery use</string>
+    <string name="battery_ok">Unrestricted \u00b7 the server keeps running</string>
+    <string name="battery_missing">Optimised \u00b7 Android may stop the server</string>
+
+    <!-- Diagnostics page -->
+    <string name="diagnostics">Diagnostics</string>
+    <string name="back">Back</string>
+    <string name="copy_log">Copy log</string>
+    <string name="log_copied">Log copied</string>
+    <string name="status_label">Status</string>
+    <string name="now">now</string>
+    <string name="activity_label">Activity</string>
+    <string name="newest_first">newest first</string>
+    <string name="audio_route_label">Audio route</string>
+    <string name="last_20">last 20</string>
+    <string name="nothing_yet">Nothing yet</string>
+    <!-- Section title in the copied log text -->
+    <string name="copy_log_activity">Activity (newest first)</string>
+
+    <!-- Accessibility labels (helper-v1 spec 5) -->
+    <string name="cd_copy_token">Copy token</string>
+    <string name="cd_show_token">Show token</string>
+    <string name="cd_hide_token">Hide token</string>
+    <string name="cd_album_art">Album art</string>
+    <string name="cd_server">%1$s, %2$s, %3$s</string>
+    <string name="cd_setup_row">%1$s, %2$s. Opens system settings.</string>
 </resources>

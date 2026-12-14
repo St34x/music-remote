@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark tokens = the plugin phone page's dark set (helper-v1 spec 1.1). -->
+<resources>
+    <color name="mr_bg">#232427</color>
+    <color name="mr_surface">#2D2E31</color>
+    <color name="mr_surface_variant">#38393D</color>
+    <color name="mr_well">#1C1D1F</color>
+    <color name="mr_on">#ECEBE7</color>
+    <color name="mr_muted">#ABAAA5</color>
+    <color name="mr_outline">#8E8D8A</color>
+    <color name="mr_outline_variant">#45464A</color>
+    <color name="mr_accent">#ECEBE7</color>
+    <color name="mr_on_accent">#1C1D1F</color>
+    <color name="mr_ok">#7AD99A</color>
+    <color name="mr_warn">#FFC266</color>
+    <color name="mr_crit">#FF8A80</color>
+    <color name="mr_ripple">#14ECEBE7</color>
+    <color name="mr_ripple_on_accent">#141C1D1F</color>
+</resources>

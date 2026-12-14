@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Section label with a right caption (Diagnostics): label 14 sp at x 32, caption 12 sp right-aligned at x 328. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="16dp"
+    android:layout_marginBottom="8dp"
+    android:baselineAligned="true"
+    android:minHeight="20dp"
+    android:orientation="horizontal"
+    android:paddingStart="32dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="32dp">
+
+    <TextView
+        android:id="@+id/section_title"
+        style="@style/MrText.Body"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:accessibilityHeading="true" />
+
+    <TextView
+        android:id="@+id/section_caption"
+        style="@style/MrText.Hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

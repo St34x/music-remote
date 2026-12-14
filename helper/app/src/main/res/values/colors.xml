@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Light tokens = the plugin phone page's light set (helper-v1 spec 1.1); values-night/colors.xml has the dark set. -->
 <resources>
-    <color name="icon_background">#1B5E20</color>
+    <color name="mr_bg">#EEEEEE</color>
+    <color name="mr_surface">#FFFFFF</color>
+    <color name="mr_surface_variant">#E0E0E0</color>
+    <color name="mr_well">#FFFFFF</color>
+    <color name="mr_on">#111111</color>
+    <color name="mr_muted">#616161</color>
+    <color name="mr_outline">#808080</color>
+    <color name="mr_outline_variant">#DDDDDD</color>
+    <color name="mr_accent">#111111</color>
+    <color name="mr_on_accent">#FFFFFF</color>
+    <color name="mr_ok">#1B6E3A</color>
+    <color name="mr_warn">#8A4B00</color>
+    <color name="mr_crit">#B3261E</color>
+    <!-- Ripples: mr_on (or mr_on_accent on a filled button) at 8 % -->
+    <color name="mr_ripple">#14111111</color>
+    <color name="mr_ripple_on_accent">#14FFFFFF</color>
 </resources>

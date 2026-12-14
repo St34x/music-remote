@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark status-bar icons on the light theme. -->
+    <bool name="mr_light_bars">true</bool>
+    <!-- Scrim behind the New token dialog (helper-v1 spec 2.4). -->
+    <item name="mr_dim" format="float" type="dimen">0.32</item>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- music-remote pixel icon "key" v1: 16 x 16 cells, generated from the design source icons/key.svg
+     by the design tool make_vectors.py. Draw at 16 * k device px (PixelIconView, helper-v1.md 7.2).
+     Default tint = @color/mr_on; set imageTintList for other tokens. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16"
+    android:tint="@color/mr_on">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3 5h3v1h-3zM2 6h1v1h-1zM6 6h1v1h-1zM1 7h1v1h-1zM7 7h1v1h-1zM1 8h1v1h-1zM7 8h8v1h-8zM1 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM2 10h1v1h-1zM6 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM3 11h3v1h-3zM14 11h1v1h-1z" />
+</vector>

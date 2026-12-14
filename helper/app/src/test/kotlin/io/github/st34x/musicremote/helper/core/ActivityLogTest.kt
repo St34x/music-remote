@@ -24,21 +24,15 @@ class ActivityLogTest {
     }
 
     @Test
-    fun audioLinesHaveTheirOwnBufferAndShowAfterCommands() {
+    fun audioLinesHaveTheirOwnBuffer() {
         val commands = ActivityLog(20, { now }, ZoneOffset.UTC)
         val audio = ActivityLog(20, { now }, ZoneOffset.UTC)
         commands.add("toggle from swipe -> pause")
         for (i in 1..50) audio.add("players: churn $i")
         assertEquals(1, commands.lines().size)
         assertEquals(20, audio.lines().size)
-        val text = ActivityLog.screenText(commands.lines(), audio.lines(), "nothing yet", "-- audio --")
-        val rows = text.lines()
-        assertEquals("00:00:00 toggle from swipe -> pause", rows[0])
-        assertEquals("-- audio --", rows[1])
-        assertEquals("00:00:00 players: churn 50", rows[2])
-        assertEquals(22, rows.size)
-        assertEquals("nothing yet", ActivityLog.screenText(emptyList(), emptyList(), "nothing yet", "-- audio --"))
-        assertEquals("nothing yet\n-- audio --\nx", ActivityLog.screenText(emptyList(), listOf("x"), "nothing yet", "-- audio --"))
+        assertEquals("00:00:00 toggle from swipe -> pause", commands.lines()[0])
+        assertEquals("00:00:00 players: churn 50", audio.lines()[0])
     }
 
     @Test

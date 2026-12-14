@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PixelIconView (helper-v1 spec 7.2): android:src = a 16 x 16 pixel VectorDrawable, android:tint = its colour. -->
+    <declare-styleable name="PixelIconView">
+        <attr name="android:src" />
+        <attr name="android:tint" />
+    </declare-styleable>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- music-remote pixel icon "vol_up" v1: 16 x 16 cells, generated from the design source icons/vol_up.svg
+     by the design tool make_vectors.py. Draw at 16 * k device px (PixelIconView, helper-v1.md 7.2).
+     Default tint = @color/mr_on; set imageTintList for other tokens. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16"
+    android:tint="@color/mr_on">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6 3h1v1h-1zM5 4h2v1h-2zM4 5h3v1h-3zM11 5h2v1h-2zM1 6h6v1h-6zM11 6h2v1h-2zM1 7h6v1h-6zM9 7h6v1h-6zM1 8h6v1h-6zM9 8h6v1h-6zM1 9h6v1h-6zM11 9h2v1h-2zM4 10h3v1h-3zM11 10h2v1h-2zM5 11h2v1h-2zM6 12h1v1h-1z" />
+</vector>

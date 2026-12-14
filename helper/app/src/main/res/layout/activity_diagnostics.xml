@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Diagnostics page (helper-v1 spec 3). -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="16dp">
+
+        <!-- header, 0, 24, 360 x 56: back glyph at x 16, title at x 64 -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp">
+
+            <io.github.st34x.musicremote.helper.PixelIconView
+                android:id="@+id/back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_glyph_button"
+                android:clickable="true"
+                android:contentDescription="@string/back"
+                android:focusable="true"
+                android:padding="12dp"
+                android:src="@drawable/ic_mr_back"
+                android:tint="@color/mr_on" />
+
+            <TextView
+                style="@style/MrText.Header"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="64dp"
+                android:layout_marginEnd="16dp"
+                android:accessibilityHeading="true"
+                android:text="@string/diagnostics" />
+        </FrameLayout>
+
+        <!-- Copy log, 16, 88, 328 x 48, filled r 12 -->
+        <LinearLayout
+            android:id="@+id/copy_log"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/btn_filled_top"
+            android:clickable="true"
+            android:contentDescription="@string/copy_log"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <io.github.st34x.musicremote.helper.PixelIconView
+                android:id="@+id/copy_log_icon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_mr_copy"
+                android:tint="@color/mr_on_accent" />
+
+            <TextView
+                android:id="@+id/copy_log_label"
+                style="@style/MrText.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:importantForAccessibility="no"
+                android:text="@string/copy_log"
+                android:textColor="@color/mr_on_accent" />
+        </LinearLayout>
+
+        <include
+            android:id="@+id/status_head"
+            layout="@layout/section_label" />
+
+        <LinearLayout style="@style/MrCard">
+
+            <TextView
+                android:id="@+id/status_text"
+                style="@style/MrText.Mono"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="16dp"
+                android:paddingTop="17dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="13dp"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+
+        <include
+            android:id="@+id/activity_head"
+            layout="@layout/section_label" />
+
+        <LinearLayout
+            android:id="@+id/activity_list"
+            style="@style/MrCard"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp" />
+
+        <include
+            android:id="@+id/audio_head"
+            layout="@layout/section_label" />
+
+        <LinearLayout
+            android:id="@+id/audio_list"
+            style="@style/MrCard"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp" />
+    </LinearLayout>
+</ScrollView>

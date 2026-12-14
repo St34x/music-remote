@@ -60,7 +60,7 @@ analytics, no advertising and no crash reporting.
     listener is empty and reads no notifications.
   - **Foreground service** (and its notification), so the helper keeps running while the glasses
     use it.
-  - **Start after reboot**, only while its "Server on" switch is on.
+  - **Start after reboot**, only while its server switch is on.
   - **INTERNET.** Android requires it to open the loopback listening socket; the helper makes no
     connection to the internet.
 

@@ -92,6 +92,9 @@ class MediaRepo(context: Context) : BridgeBackend {
     /** Art of the followed track (read afresh, so it matches the state just served); null when there is none. */
     override fun art(): ArtImage? = refreshWithArt().second
 
+    /** State and art of one and the same read (the main screen; art is null unless [start]ed). */
+    fun snapshot(): Pair<BridgeState, ArtImage?> = refreshWithArt()
+
     override fun command(cmd: Command): Boolean = commandDetailed(cmd) != null
 
     /**

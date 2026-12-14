@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="mr_hairline">1dp</dimen>
+    <!-- Diagnostics event rows: text column starts at x 110 = card x 16 + 94 -->
+    <dimen name="mr_log_text_start">94dp</dimen>
+</resources>

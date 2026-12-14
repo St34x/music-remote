@@ -72,6 +72,7 @@ class BridgeService : Service() {
         }
         server = srv
         repo = mediaRepo
+        media = mediaRepo
         running = true
         error = null
         ActivityLog.shared.add("server started")
@@ -99,6 +100,7 @@ class BridgeService : Service() {
             Log.w(TAG, "server stop", e)
         }
         server = null
+        media = null
         try {
             repo?.stop()
         } catch (e: Exception) {
@@ -184,6 +186,14 @@ class BridgeService : Service() {
         /** Non-fatal problem (server is up, something else is not), null when none. */
         @Volatile
         var warning: String? = null
+            private set
+
+        /**
+         * The started repo while the server runs (null otherwise): the main screen reads the album art that this
+         * repo already holds in memory instead of loading it a second time.
+         */
+        @Volatile
+        var media: MediaRepo? = null
             private set
 
         fun describe(e: Throwable): String {

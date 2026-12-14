@@ -9,7 +9,7 @@ Music Remote is an independent open-source project. It is not affiliated with, e
 sponsored by Even Realities or Google. "Even Realities", "G2", "R1" and "YouTube Music" are
 trademarks of their respective owners and are named here only to describe compatibility.
 
-**Status: early prototype, plugin 0.1.5, helper 0.1.6.** Both parts build and pass their
+**Status: early prototype, plugin 0.1.5, helper 0.1.7.** Both parts build and pass their
 unit tests; testing on real glasses and phones has just started. Expect rough edges.
 
 **Helper download (debug-signed APK, latest build):**
@@ -50,7 +50,7 @@ What 0.1.1 changed:
 - **Errors on screen.** When the helper cannot be reached the glasses say why: `Helper not
   running`, `Blocked by app`, `Wrong token` or `Helper error`. The plugin's phone page has a
   diagnostics panel (five loopback checks, copyable report). The helper's screen shows whether its
-  server is running, starting, stopped or failed with the reason, remembers the **Server on**
+  server is running, starting, stopped or failed with the reason, remembers the server
   switch and starts again after a reboot or an update.
 
 ## How it works
@@ -108,7 +108,7 @@ glasses.
    of this repository; compare it with the published `.sha256`), or build it yourself (see Build
    below), and install it on the phone. Then follow [`helper/README.md`](helper/README.md#install-on-the-phone):
    allow restricted settings (needed for sideloaded apps on Android 13+), grant notification
-   access, set battery use to Unrestricted, switch **Server on** and copy the pairing token.
+   access, set battery use to Unrestricted, switch the server on and copy the pairing token.
 2. **Glasses plugin.** In the Even app open Prototype mode and scan a QR code of, or enter,
    **https://st34x.github.io/music-remote/**. The plugin page is served by GitHub Pages from
    this repository. A packaged `.ehpk` beta build is the alternative; see
