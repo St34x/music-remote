@@ -1,14 +1,14 @@
-# Music Remote Helper (spike, 0.1.1)
+# Music Remote Helper (spike, 0.1.4)
 
 A small Android app that lets the music-remote glasses plugin, running inside the Even app on the same phone, read and control what the phone is playing. It follows the YouTube Music media session (else the first playing one) and serves a token-protected HTTP API on `127.0.0.1:28901`. The API contract is in [`../docs/protocol.md`](../docs/protocol.md).
 
-- App label: Music Remote Helper. Package / applicationId: `io.github.st34x.musicremote.helper`. Version 0.1.1 (versionCode 2).
+- App label: Music Remote Helper. Package / applicationId: `io.github.st34x.musicremote.helper`. Version 0.1.4 (versionCode 5). 0.1.4 adds the `volup`/`voldown` commands (`MediaController.adjustVolume`, one step of the followed session's volume), a relative `seek` (`TransportControls.seekTo`, needs `ACTION_SEEK_TO`), the volume level `vol`/`volMax` in the state, and read-only audio routing lines in the activity list (changes only: audio mode, communication device, Bluetooth SCO, Bluetooth/LE outputs and every output device added or removed (the ones present at start as one "outputs now" line; inputs are not logged; audio lines have their own 20-line buffer, shown under the command lines), music stream volume and mute, the players Android reports with usage and output device; the helper never changes mode, focus, route or volume on its own). 0.1.3 adds the activity list on the main screen (last 20, newest first: every command received with its source and what was sent to the player, every play-state change of the followed session with whether any audio is playing, server start/stop) and an "Audio output now" line, to tell a pause sent by us from one by the player or the system. 0.1.2 pads the main screen by the system bars and display cutout (Android 15+ draws edge-to-edge; 0.1.1 hid the switch under the title bar).
 - `MediaListenerService` is an empty `NotificationListenerService`; it exists only so `MediaSessionManager.getActiveSessions(ComponentName)` is allowed. No notification is read.
 - `BridgeService` is a foreground service (type `specialUse` with an untyped fallback, notification "Music Remote Helper running") that owns the NanoHTTPD server and the `MediaRepo`. `START_STICKY`, `ACTION_START` / `ACTION_STOP` intents. The start path follows the MIT-licensed Media Bridge app (see [`NOTICE`](NOTICE)).
-- The **Bridge on** switch is remembered (`Prefs`); `BootReceiver` starts the service again after a reboot or an app update only while the switch is on.
+- The **Server on** switch (first item on the screen) is remembered (`Prefs`); `BootReceiver` starts the service again after a reboot or an app update only while the switch is on.
 - Nothing fails silently: a start failure is kept (also across process death) and the main screen shows `Server running on 127.0.0.1:28901`, `Server starting…`, `Server stopped`, or `Server NOT running: <reason>`.
 - The server binds `127.0.0.1` only. The token (128 bit, hex) is made on first start and kept in app-private SharedPreferences (plain, not encrypted: `EncryptedSharedPreferences` would need another dependency).
-- Settings are constants in `Config.kt`: `PORT = 28901`, `PREFERRED_PLAYER_PACKAGE`.
+- Settings are constants in `Config.kt`: `PORT = 28901`, `PREFERRED_PLAYER_PACKAGE`, `SEEK_TRUST_MS` (a seek within 4 s of the previous one counts from our own target, because players report the new position late), `AUDIO_SAMPLE_MS` (audio routing sample interval).
 
 ## Install on the phone
 
@@ -16,7 +16,7 @@ A small Android app that lets the music-remote glasses plugin, running inside th
 2. Settings, Apps, Music Remote Helper (App info), three-dot menu, **Allow restricted settings**. If the entry is not there yet, do step 3 once first (Android refuses with a "Restricted setting" message and then shows the entry), then come back here and repeat step 3.
 3. Settings, Notifications (or Apps, Special access), **Notification access**, switch on **Music Remote Helper**. The app's button "Notification access settings" opens this screen.
 4. Battery: in App info, Battery, set **Unrestricted** (on Samsung also add the app to "Never sleeping apps"). The app's button "Battery optimisation settings" opens the system list.
-5. Open the app, switch **Bridge on** (allow notifications if asked), tap **Copy** to copy the token, paste it into the plugin once. The status lines show whether notification access is granted, whether the server runs, and the current title/artist.
+5. Open the app, switch **Server on** (allow notifications if asked), tap **Copy** to copy the token, paste it into the plugin once. The status lines show whether notification access is granted, whether the server runs, and the current title/artist.
 
 "New token" makes a new token at once; the plugin has to be given the new one.
 

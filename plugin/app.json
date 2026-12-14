@@ -2,14 +2,14 @@
   "package_id": "io.github.st34x.musicremote",
   "edition": "202601",
   "name": "Music Remote",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Talks only to the helper app on this phone to read and control playback",
+      "desc": "Talks only to the Music Remote Helper app on this phone (loopback only) to read the now-playing track and send play, pause, next and previous. No internet access, no other servers.",
       "whitelist": [
         "http://127.0.0.1:28901"
       ]

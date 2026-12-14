@@ -9,8 +9,25 @@ Music Remote is an independent open-source project. It is not affiliated with, e
 sponsored by Even Realities or Google. "Even Realities", "G2", "R1" and "YouTube Music" are
 trademarks of their respective owners and are named here only to describe compatibility.
 
-**Status: early prototype, version 0.1.1** (helper and plugin). Both parts build and pass their
+**Status: early prototype, plugin 0.1.3, helper 0.1.4.** Both parts build and pass their
 unit tests; testing on real glasses and phones has just started. Expect rough edges.
+
+What plugin 0.1.3 / helper 0.1.4 changed: all control goes through a tap menu at the bottom of the
+glasses screen, the same controls, order, gestures and timings as the community "Now Playing"
+plugin (previous, seek -10 s, play/pause, seek +10 s, next, volume up/down, minimize), plus its
+minimal screen with a volume column; no tap or swipe controls playback directly any more. The
+helper gained `volup`/`voldown` (one step of the player's volume), a relative `seek` and the
+volume level in the state, and logs audio routing changes (audio mode, communication device,
+Bluetooth SCO and outputs, music volume and mute, active players) on its screen to find why sound
+can stop while the track time keeps running. Helper 0.1.3 added the on-screen command log; an
+untyped host event no longer counts as a tap.
+
+What plugin 0.1.2 changed (store review readiness): the build contains no URL except the
+whitelisted `http://127.0.0.1:28901` (the diagnostics panel now runs three checks, all against
+that origin), the glasses say `Start Music Remote Helper on your phone` when the helper is not
+running, double click calls `shutDownPageContainer(1)`, the token is also mirrored to the
+WebView's `localStorage`, and the network permission text says it talks only to the helper on the
+phone. See [`docs/privacy.md`](docs/privacy.md).
 
 What 0.1.1 changed:
 
@@ -21,7 +38,7 @@ What 0.1.1 changed:
 - **Errors on screen.** When the helper cannot be reached the glasses say why: `Helper not
   running`, `Blocked by app`, `Wrong token` or `Helper error`. The plugin's phone page has a
   diagnostics panel (five loopback checks, copyable report). The helper's screen shows whether its
-  server is running, starting, stopped or failed with the reason, remembers the **Bridge on**
+  server is running, starting, stopped or failed with the reason, remembers the **Server on**
   switch and starts again after a reboot or an update.
 
 ## How it works
@@ -45,26 +62,29 @@ Two parts:
   Every call except a health check needs a random pairing token that the helper generates and
   shows on its screen. Protocol: [`docs/protocol.md`](docs/protocol.md).
 - **Glasses plugin** (`plugin/`, TypeScript + Vite, Even Hub SDK): a web page that runs inside the
-  Even app. It polls the helper once a second, draws a four-line text screen on the glasses and
-  maps glasses/ring gestures to commands. The phone side of the page has the token field, a
+  Even app. It polls the helper once a second, draws the track text, a clock and, after a tap, a
+  control menu on the glasses. The phone side of the page has the token field, a
   connection status, a diagnostics panel and a short gesture log. Details:
   [`plugin/README.md`](plugin/README.md).
 
 Glasses screen and gestures:
 
 ```
-> Music            (> playing, || paused, [] stopped)
+> Music            (> playing, || paused, [] stopped)                 09:05
 <title>
 <artist>
 01:23 / 04:56
+   |◁　◁◁　■　▷▷　▷|　　vol: △  ▽　　─      (after a tap)
 ```
 
 | Gesture (temple touchpad or R1 ring) | Action |
 |---|---|
-| click | play / pause |
-| swipe down | next track |
-| swipe up | previous track |
-| double click | leave the plugin |
+| tap | show the menu (play/pause chosen); hides after 5 s |
+| swipe down / up (menu shown) | choose the next / previous item |
+| tap (menu shown) | run the chosen item |
+| double tap (menu shown) | run the chosen item again |
+| double tap (no menu) | leave the plugin |
+| tap, then swipe up / down (minimal screen) | volume column, volume up / down |
 
 ## Install (user)
 
@@ -74,7 +94,7 @@ glasses.
 1. **Helper app.** There is no prebuilt release yet: build the APK (see Build below) and install
    it on the phone. Then follow [`helper/README.md`](helper/README.md#install-on-the-phone):
    allow restricted settings (needed for sideloaded apps on Android 13+), grant notification
-   access, set battery use to Unrestricted, switch **Bridge on** and copy the pairing token.
+   access, set battery use to Unrestricted, switch **Server on** and copy the pairing token.
 2. **Glasses plugin.** In the Even app open Prototype mode and scan a QR code of, or enter,
    **https://st34x.github.io/music-remote/**. The plugin page is served by GitHub Pages from
    this repository. A packaged `.ehpk` beta build is the alternative; see

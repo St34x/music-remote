@@ -6,6 +6,7 @@ import io.github.st34x.musicremote.helper.core.BridgeState
 import io.github.st34x.musicremote.helper.core.Command
 import io.github.st34x.musicremote.helper.core.Json
 import io.github.st34x.musicremote.helper.core.PlayState
+import io.github.st34x.musicremote.helper.core.SeekOutcome
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,6 +31,8 @@ class HttpServerTest {
                 seen += cmd
                 return true
             }
+
+            override fun seekBy(byMs: Long) = SeekOutcome.OK
         }
     private lateinit var server: HttpServer
     private var port = 0

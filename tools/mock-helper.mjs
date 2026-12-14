@@ -5,7 +5,8 @@
 //   MOCK_HELPER_TOKEN=<token> node tools/mock-helper.mjs
 //
 // Contract: GET /v1/health (no token) -> {ok:true,v:1}; GET /v1/state[?since=rev] -> state or 304;
-// POST /v1/command {cmd: play|pause|toggle|next|prev} -> {ok:true}; token required except health
+// POST /v1/command {cmd: play|pause|toggle|next|prev|volup|voldown} -> {ok:true}, {cmd:seek, by:<ms>}
+// -> {ok:true} (moves pos, clamped); state carries vol/volMax (0..15); token required except health
 // (401 otherwise), as X-Bridge-Token header or, in simple mode, as `t` in the query / POST JSON
 // body (any Content-Type, e.g. text/plain); any one matching is enough, as in the helper; CORS *
 // with OPTIONS preflight. pos/dur are milliseconds.
@@ -17,7 +18,8 @@ export const FAKE_TRACKS = [
   { title: 'A Much Longer Mock Track Title That Will Not Fit On One Glasses Line', artist: 'Another Test Artist', album: 'Mock Album', dur: 242000 },
   { title: 'Третий трек', artist: 'Исполнитель', album: 'Mock Album', dur: 61000 },
 ];
-const COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev']);
+const COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'volup', 'voldown', 'seek']);
+const VOL_MAX = 15;
 const PKG = 'mock.player';
 const MAX_BODY = 4096;
 
@@ -27,6 +29,7 @@ function createPlayer(tracks, now) {
   let posAt = 0; // position at time `since`
   let since = now();
   let rev = 1;
+  let vol = 7;
   const pos = () => Math.min(tracks[index].dur, posAt + (playing ? now() - since : 0));
   const changed = () => {
     rev += 1;
@@ -44,9 +47,14 @@ function createPlayer(tracks, now) {
     snapshot() {
       if (playing && pos() >= tracks[index].dur) go(1);
       const t = tracks[index];
-      return { rev, playing, state: playing ? 'playing' : 'paused', pkg: PKG, ...t, pos: pos() };
+      return { rev, playing, state: playing ? 'playing' : 'paused', pkg: PKG, ...t, pos: pos(), vol, volMax: VOL_MAX };
     },
-    command(cmd) {
+    command(cmd, by = 0) {
+      if (cmd === 'volup' || cmd === 'voldown') {
+        vol = Math.max(0, Math.min(VOL_MAX, vol + (cmd === 'volup' ? 1 : -1)));
+        return changed();
+      }
+      if (cmd === 'seek') return (setPos(Math.max(0, Math.min(tracks[index].dur, pos() + by))), changed());
       if (cmd === 'next') return go(1);
       if (cmd === 'prev') return pos() > 3000 ? (setPos(0), changed()) : go(-1);
       const want = cmd === 'toggle' ? !playing : cmd === 'play';
@@ -62,7 +70,7 @@ function createPlayer(tracks, now) {
 }
 
 function emptyState(mode, rev) {
-  return { rev, playing: false, state: mode, pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0 };
+  return { rev, playing: false, state: mode, pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0, vol: 0, volMax: 0 };
 }
 
 /**
@@ -133,8 +141,10 @@ export async function startMockHelper(opts) {
     }
     if (req.method === 'POST' && url.pathname === '/v1/command') {
       const cmd = body?.cmd;
-      if (!COMMANDS.has(cmd)) return send(res, 400, { ok: false, error: 'bad cmd' });
-      if (mode === 'normal') player.command(cmd);
+      if (!COMMANDS.has(cmd)) return send(res, 400, { ok: false, error: 'unknown-cmd' });
+      if (cmd === 'seek' && !Number.isFinite(body.by)) return send(res, 400, { ok: false, error: 'bad-arg' });
+      if (mode !== 'normal') return send(res, 200, { ok: false, error: 'no-session' });
+      player.command(cmd, Math.round(body.by ?? 0));
       return send(res, 200, { ok: true });
     }
     return send(res, 404, { ok: false, error: 'not found' });

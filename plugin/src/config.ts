@@ -21,12 +21,51 @@ export type Settings = {
   exitMode: number;
   /** Events kept in the phone-side log. */
   eventLogSize: number;
-  /** Storage key for the pairing token (SDK storage, not window.localStorage). */
+  /** Storage key for the pairing token (SDK storage, mirrored to window.localStorage). */
   tokenStorageKey: string;
-  /** Diagnostics check (d): the helper port under a host name that is not in the app.json whitelist. */
-  diagAltHostUrl: string;
-  /** Diagnostics check (e): health URL of the community Media Bridge helper (not whitelisted). */
-  diagMediaBridgeHealthUrl: string;
+  /** Tap menu timings and modes (parity with the community Now Playing plugin). */
+  menu: MenuSettings;
+};
+
+export type MenuSettings = {
+  /** The menu hides this long after the last menu input (ms). */
+  autoHideMs: number;
+  /** Taps inside this window after a tap are ignored (ms). */
+  tapLockMs: number;
+  /** Swipes closer together than this are ignored (ms). */
+  swipeThrottleMs: number;
+  /** A double tap within this time of the previous one is ignored (ms). */
+  doubleTapLockMs: number;
+  /** A double tap this soon after the menu was revealed exits instead of repeating (ms). */
+  revealGuardMs: number;
+  /** Double tap this soon after a single tap repeats once more, later twice (ms). */
+  repeatWindowMs: number;
+  /** Gap between repeated commands (ms). */
+  repeatGapMs: number;
+  /** The chosen item is drawn hollow this long after a tap (ms). */
+  pressFlashMs: number;
+  /** Redraw this long after a tap, to end the flash (ms). */
+  pressRedrawMs: number;
+  /** Go to the minimal screen after autoMinimalIdleMs without input on the track screen. */
+  autoMinimal: boolean;
+  autoMinimalIdleMs: number;
+  /** Volume column closes after this long without input (ms). */
+  volumeIdleMs: number;
+  /** Second state poll after a volume step (ms). */
+  volumeRepollMs: number;
+  /** In minimal mode a new track shows the full screen this long (ms). */
+  trackPeekMs: number;
+  /** "Nothing playing" shorter than this keeps the menu/minimal state (ms). */
+  noneGraceMs: number;
+  /** Seek step of the seek items (s); a double tap repeat moves twice as far. */
+  seekStepSec: number;
+  /** Minimum time between two page rebuilds (ms). */
+  rebuildSpacingMs: number;
+  /** A page rebuild / text update that does not answer within this is given up (ms). */
+  rebuildTimeoutMs: number;
+  textTimeoutMs: number;
+  /** Rows of the volume column. */
+  volumeRows: number;
 };
 
 export const defaultSettings: Settings = {
@@ -41,6 +80,26 @@ export const defaultSettings: Settings = {
   exitMode: 1,
   eventLogSize: 20,
   tokenStorageKey: 'bridgeToken',
-  diagAltHostUrl: 'http://localhost:28901',
-  diagMediaBridgeHealthUrl: 'http://127.0.0.1:8766/health',
+  menu: {
+    autoHideMs: 5000,
+    tapLockMs: 700,
+    swipeThrottleMs: 250,
+    doubleTapLockMs: 1000,
+    revealGuardMs: 600,
+    repeatWindowMs: 500,
+    repeatGapMs: 250,
+    pressFlashMs: 220,
+    pressRedrawMs: 240,
+    autoMinimal: true,
+    autoMinimalIdleMs: 10000,
+    volumeIdleMs: 3000,
+    volumeRepollMs: 200,
+    trackPeekMs: 10000,
+    noneGraceMs: 5000,
+    seekStepSec: 10,
+    rebuildSpacingMs: 400,
+    rebuildTimeoutMs: 4000,
+    textTimeoutMs: 3000,
+    volumeRows: 9,
+  },
 };

@@ -1,11 +1,11 @@
 {
   "name": "music-remote-plugin",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Glasses plugin: shows now-playing and controls the phone's player through the local helper.",
   "scripts": {
-    "build": "tsc --noEmit -p . && vite build",
+    "build": "tsc --noEmit -p . && vite build && node scripts/check-dist.mjs dist app.json",
     "test": "node --test --experimental-strip-types 'test/*.test.ts'",
     "mock": "node ../tools/mock-helper.mjs",
     "pack": "evenhub pack app.json dist --sdk-ver 0.0.16 -o music-remote.ehpk"

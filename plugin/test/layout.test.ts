@@ -17,7 +17,7 @@ describe('layout', () => {
 
   it('every error state is shown as text, never blank', () => {
     const cases: [View, string][] = [
-      [{ kind: 'helper-down' }, 'Helper not running'],
+      [{ kind: 'helper-down' }, 'Start Music Remote Helper on your phone'],
       [{ kind: 'blocked' }, 'Blocked by app'],
       [{ kind: 'helper-error' }, 'Helper error'],
       [{ kind: 'wrong-token' }, 'Wrong token'],

@@ -11,7 +11,7 @@ class CommandTest {
         for (c in Command.entries) {
             assertEquals(c, Command.parse("{\"cmd\":\"${c.wire}\"}"))
         }
-        assertEquals(5, Command.entries.size)
+        assertEquals(7, Command.entries.size)
     }
 
     @Test

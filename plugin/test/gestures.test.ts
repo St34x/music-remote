@@ -1,21 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { evenHubEventFromJson } from '@evenrealities/even_hub_sdk';
-import { actionFor, createDeduper, readInput } from '../src/gestures.ts';
+import { createDeduper, readInput } from '../src/gestures.ts';
 
 // Events are built with the SDK's own parser from host-style JSON, as the bridge delivers them.
 const ev = (type: string, jsonData: Record<string, unknown>) => evenHubEventFromJson({ type, jsonData });
 
 describe('gesture -> command map', () => {
-  it('click = toggle, swipe down = next, swipe up = prev, double click = exit', () => {
-    assert.deepEqual(actionFor('click'), { kind: 'command', cmd: 'toggle' });
-    assert.deepEqual(actionFor('swipe-down'), { kind: 'command', cmd: 'next' });
-    assert.deepEqual(actionFor('swipe-up'), { kind: 'command', cmd: 'prev' });
-    assert.deepEqual(actionFor('double-click'), { kind: 'exit' });
-    assert.deepEqual(actionFor('long-press'), { kind: 'none' });
-    assert.deepEqual(actionFor('other'), { kind: 'none' });
-  });
-
   it('glasses and ring events map identically; source is kept', () => {
     const sources: [number, string][] = [
       [1, 'glasses-right'],
@@ -39,6 +30,34 @@ describe('gesture -> command map', () => {
   it('a click with eventType omitted (protobuf default 0) is a click', () => {
     assert.equal(readInput(ev('sysEvent', { eventSource: 2 }))?.gesture, 'click');
     assert.equal(readInput(ev('textEvent', { containerID: 1, containerName: 'main' }))?.gesture, 'click');
+    assert.equal(readInput(ev('listEvent', {}))?.gesture, 'click');
+  });
+
+  // Regression (operator: sound stopped by itself after a while): the SDK parser leaves eventType
+  // undefined for values it does not know, and the old code read every one of those as a click -> toggle.
+  it('a sys event the SDK cannot type, or with no type and no source, is never a click', () => {
+    const notClicks: Record<string, unknown>[] = [
+      {},
+      { systemExitReasonCode: 3 },
+      { eventType: 11 },
+      { eventType: 99, eventSource: 2 },
+      { eventType: 'SCREEN_OFF' },
+      { eventType: '5' },
+      { Event_Type: 'SOMETHING_NEW', eventSource: 1 },
+      { event_type: 42 },
+    ];
+    for (const jsonData of notClicks) {
+      const input = readInput(ev('sysEvent', jsonData));
+      assert.notEqual(input?.gesture, 'click', JSON.stringify(jsonData));
+      assert.equal(input?.gesture ?? 'other', 'other', JSON.stringify(jsonData));
+    }
+    assert.equal(readInput(ev('sysEvent', { eventType: 77 }))?.raw, 'sys:unknown-type');
+    assert.equal(readInput(ev('sysEvent', {}))?.raw, 'sys:no-type-no-source');
+  });
+
+  it('a text or list event with an unknown type is not a click either', () => {
+    assert.equal(readInput(ev('textEvent', { containerID: 1, eventType: 'WHATEVER' }))?.gesture, 'other');
+    assert.equal(readInput(ev('listEvent', { eventType: 50 }))?.gesture, 'other');
   });
 
   it('text container events (no source) map too', () => {

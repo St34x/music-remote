@@ -8,18 +8,25 @@ Status: spike. Tested against the mock helper (`tools/mock-helper.mjs`), not yet
 
 ## What it does
 
-Glasses: one full-screen text container (576x288) that captures input. The page is created once
-at start; after that only its text is replaced (`textContainerUpgrade`).
+Glasses: the track text (top left), a clock (top right), and an off-screen container that captures
+input. All playback control goes through a tap menu at the bottom, copied in behaviour from the
+community "Now Playing" plugin (our own code, none of theirs). The page is created once; when the set of parts changes (menu,
+volume column) it is rebuilt (`rebuildPageContainer`, at most one rebuild per 400 ms), otherwise
+only changed texts are sent (`textContainerUpgrade`).
 
 ```
-> Music            (> playing, || paused, [] stopped)
+> Music            (> playing, || paused, [] stopped)                 09:05
 <title, cut with ... to fit one line>
 <artist>
 01:23 / 04:56
+ ┌──────────────────────────────────────────────┐
+ │  |◁　◁◁　■　▷▷　▷|　　vol: △  ▽　　─        │   (menu after a tap; filled = chosen)
+ └──────────────────────────────────────────────┘
 ```
 
-When something is wrong the screen says so instead of going blank: `Helper not running` (even the
-plain health check fails), `Blocked by app` (health answers, the token call does not), `Wrong token`
+When something is wrong the screen says so instead of going blank: `Start Music Remote Helper on your
+phone` (even the plain health check fails), `Blocked by app` (health answers, the token call does
+not), `Wrong token`
 (401), `Helper error` (other HTTP status), `Pair: enter token on phone`, `Allow notification access
 in helper`, `Nothing playing` (and `Connecting to helper` before the first answer).
 
@@ -27,34 +34,47 @@ Transport: simple mode only (`../docs/protocol.md`, "Simple mode"): the token go
 and as `t` in a `text/plain` JSON body on `POST /v1/command`; no custom headers, so the WebView
 sends no CORS preflight.
 
-Input (glasses temples and ring alike; the source is logged):
+Input (glasses temples and ring alike; the source is logged and sent to the helper as `src`).
+There are no direct playback gestures: a tap first shows the menu.
 
-| Gesture | Action |
-|---|---|
-| click | play/pause (`toggle`) |
-| swipe down (scroll bottom) | next track |
-| swipe up (scroll top) | previous track |
-| double click | exit (`shutDownPageContainer`, mode 1: the system asks the user) |
+| Where | Gesture | Action |
+|---|---|---|
+| track screen, menu hidden | tap | show the menu, play/pause chosen; it hides after 5 s without input |
+| menu shown | swipe down / up | choose the next / previous item (stops at the ends) |
+| menu shown | tap | run the chosen item: previous track, seek -10 s, play/pause, seek +10 s, next track, volume up, volume down, minimize |
+| menu shown longer than 0.6 s | double tap | run the chosen item again (twice, or once more right after a tap; seek: one jump of 2x) |
+| otherwise | double tap | exit (`shutDownPageContainer`, mode 1: the system asks the user) |
+| minimal screen (only `01:23 / 04:56`) | tap | show the volume column (right edge); swipe up / down = volume step; closes after 3 s |
+| minimal screen | double tap | back to the full screen with the menu |
+
+Taps within 0.7 s of a tap, swipes within 0.25 s and double taps within 1 s of the previous one are
+ignored. After 10 s without input on the track screen the glasses switch to the minimal screen by
+themselves; a new track shows the full screen for 10 s. All of these values are settings in
+`src/config.ts` (`menu`). The Now Playing caption settings item is not offered (no captions here).
 
 Phone page (inside the Even app): helper token field + Save (stored with the SDK's
-`setLocalStorage`, not the WebView's localStorage), connection status, a diagnostics panel, and
+`setLocalStorage`, mirrored to the WebView's `window.localStorage`; either one is enough to restore
+it), connection status, a diagnostics panel, and
 the last 20 input events with their source.
 
 Diagnostics panel: plain, copyable text (Copy button) with the page `href`/`origin`, user agent,
 secure context, plugin and SDK version (the SDK does not expose the Even app version; the user
-agent may carry it), app bridge and glasses model. "Run checks" runs five requests one after
+agent may carry it), app bridge and glasses model. "Run checks" runs three requests one after
 another and prints for each the HTTP status (health bodies too) or the error name and message,
-with the elapsed ms, then a short reading of the results. The token is never printed.
+with the elapsed ms, then a short reading of the results. The token is never printed. All checks
+go to the one whitelisted origin: the store build must not contain any other URL (0.1.1 also probed
+`localhost:28901` and `127.0.0.1:8766` to test whitelist enforcement; those probes are gone).
 
 | check | request | shows |
 |---|---|---|
 | (a) | `GET http://127.0.0.1:28901/v1/health`, no headers | helper running and reachable by a simple request |
 | (b) | `GET /v1/state` with `X-Bridge-Token` (preflighted) | whether the app lets a preflight through |
 | (c) | `GET /v1/state?t=<token>`, no headers | the plugin's own transport |
-| (d) | `GET http://localhost:28901/v1/health` (not whitelisted) | whitelist enforcement |
-| (e) | `GET http://127.0.0.1:8766/health` (community Media Bridge port, not whitelisted) | whitelist enforcement against a known-good helper |
 
-The (d)/(e) URLs are settings (`diagAltHostUrl`, `diagMediaBridgeHealthUrl` in `src/config.ts`).
+Store review: `npm run build` ends with `scripts/check-dist.mjs`, which fails when the built
+`dist/` holds any `http(s)://` or `ws(s)://` string outside the `app.json` network whitelist
+(reviewers scan the bundle for them). `test/store.test.ts` checks the manifest rules and scans
+`src/` (and `dist/` when built) the same way.
 
 Polling: `GET /v1/state?since=<rev>` every 1 s (304 = unchanged), every 5 s while the helper is
 unreachable or rejects the token, once more right after each command. Between polls the progress
@@ -66,11 +86,18 @@ counts up locally once a second. All intervals and limits are in `src/config.ts`
 |---|---|
 | `app.json` | Even Hub manifest (package id, network whitelist) |
 | `index.html` | phone page markup; loads `src/main.ts` |
-| `src/main.ts` | wires SDK bridge, glasses page, controller, phone page |
+| `src/main.ts` | wires SDK bridge, glasses page, controller, tap menu, phone page |
 | `src/bridgeClient.ts` | HTTP client for the helper API (simple mode) |
 | `src/controller.ts` | polling, backoff, local progress, which screen to show |
 | `src/layout.ts` | glasses text: lines, truncation, byte budget |
-| `src/gestures.ts` | SDK event -> gesture + source -> command |
+| `src/gestures.ts` | SDK event -> gesture + source |
+| `src/events.ts` | gesture -> tap menu; `shutDownPageContainer(1)` request |
+| `src/ui.ts` | tap menu, minimal screen and volume column: the gesture state machine |
+| `src/menu.ts` | menu line, glyphs, volume column, clock and minimal texts (pure) |
+| `src/pageLayout.ts` | glasses containers and positions per screen (pure) |
+| `src/glassesPage.ts` | create / rebuild / text updates of the glasses page |
+| `src/tokenStore.ts` | token persistence: SDK storage plus `window.localStorage` mirror |
+| `scripts/check-dist.mjs` | fails the build on any URL outside the app.json whitelist |
 | `src/phonePage.ts` | token form, status, event log |
 | `src/diagnostics.ts` | diagnostics checks and report text (pure) |
 | `src/diagPanel.ts` | diagnostics panel DOM: Run checks, Copy |

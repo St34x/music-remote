@@ -1,8 +1,10 @@
-// Phone-side diagnostics: environment facts and five loopback checks. Pure apart from the injected
-// fetch and clock; the panel (diagPanel.ts) only shows the text. The token is never printed.
+// Phone-side diagnostics: environment facts and three checks against the helper origin only (the
+// one origin in the app.json whitelist; the store build must not contain any other URL). Pure apart
+// from the injected fetch and clock; the panel (diagPanel.ts) only shows the text. The token is
+// never printed.
 import type { FetchLike } from './bridgeClient.ts';
 
-export type DiagTargets = { helperBaseUrl: string; diagAltHostUrl: string; diagMediaBridgeHealthUrl: string };
+export type DiagTargets = { helperBaseUrl: string };
 
 export type Probe = { id: string; label: string; url: string; init: RequestInit; showBody: boolean };
 
@@ -43,20 +45,6 @@ export function buildProbes(s: DiagTargets, token: string): Probe[] {
       url: `${base}/v1/state?t=${encodeURIComponent(token)}`,
       init: get,
       showBody: false,
-    },
-    {
-      id: 'd',
-      label: `GET ${s.diagAltHostUrl}/v1/health (not whitelisted)`,
-      url: `${s.diagAltHostUrl}/v1/health`,
-      init: get,
-      showBody: true,
-    },
-    {
-      id: 'e',
-      label: `GET ${s.diagMediaBridgeHealthUrl} (Media Bridge port, not whitelisted)`,
-      url: s.diagMediaBridgeHealthUrl,
-      init: get,
-      showBody: true,
     },
   ];
 }
@@ -104,8 +92,6 @@ export function verdict(results: ProbeResult[]): string[] {
   const out = ['(a) helper answers a plain GET'];
   const c = by.get('c');
   if (c) out.push(cVerdict(c));
-  const d = by.get('d');
-  if (d) out.push(d.status === undefined ? '(d) failed: the whitelist (or localhost) is blocked' : '(d) answered: whitelist not enforced');
   return out;
 }
 

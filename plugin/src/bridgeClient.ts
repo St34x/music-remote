@@ -19,9 +19,12 @@ export type HelperState = {
   pos: number;
   /** Duration in ms (0 = unknown). */
   dur: number;
+  /** Volume step and scale of what volup/voldown move (0/0 = unknown, e.g. an older helper). */
+  vol: number;
+  volMax: number;
 };
 
-export type Command = 'play' | 'pause' | 'toggle' | 'next' | 'prev';
+export type Command = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'volup' | 'voldown';
 
 /** helper-down: even the plain health GET fails; blocked: health works, authenticated calls do not. */
 export type Unreachable = { kind: 'unreachable'; reason: 'helper-down' | 'blocked'; error: string };
@@ -33,7 +36,11 @@ export type StateResult =
   | Unreachable
   | { kind: 'error'; status: number };
 
-export type CommandResult = { kind: 'ok' } | Exclude<StateResult, { kind: 'state' } | { kind: 'unchanged' }>;
+/** refused: the helper answered 200 with `{"ok":false,"error":...}` (no session, cannot seek). */
+export type CommandResult =
+  | { kind: 'ok' }
+  | { kind: 'refused'; error: string }
+  | Exclude<StateResult, { kind: 'state' } | { kind: 'unchanged' }>;
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -47,7 +54,10 @@ export type ClientOptions = {
 export type BridgeClient = {
   health(): Promise<boolean>;
   state(since?: number): Promise<StateResult>;
-  command(cmd: Command): Promise<CommandResult>;
+  /** `src` (optional) names the input that caused the command; the helper shows it in its command log. */
+  command(cmd: Command, src?: string): Promise<CommandResult>;
+  /** Relative seek by signed milliseconds (`src` as for command). */
+  seek(byMs: number, src?: string): Promise<CommandResult>;
 };
 
 /** An authenticated call before the token is added; `body` present = POST. */
@@ -79,6 +89,8 @@ export function parseState(body: unknown): HelperState | null {
     album: str(b.album),
     pos: num(b.pos),
     dur: num(b.dur),
+    vol: num(b.vol),
+    volMax: num(b.volMax),
   };
 }
 
@@ -125,6 +137,19 @@ export function createBridgeClient(opts: ClientOptions): BridgeClient {
     return { kind: 'unreachable', reason, error: r };
   }
 
+  /** POST /v1/command with `body`; a 200 whose JSON says `ok:false` is a refusal. */
+  async function post(body: Record<string, unknown>): Promise<CommandResult> {
+    const r = await authed({ path: '/v1/command', query: {}, body });
+    if (!(r instanceof Response)) return r;
+    if (r.status === 401) return { kind: 'unauthorized' };
+    if (!r.ok) return { kind: 'error', status: r.status };
+    const answer: unknown = await r.json().catch(() => null);
+    if (typeof answer === 'object' && answer !== null && (answer as { ok?: unknown }).ok === false) {
+      return { kind: 'refused', error: str((answer as { error?: unknown }).error) };
+    }
+    return { kind: 'ok' };
+  }
+
   return {
     health,
 
@@ -139,12 +164,10 @@ export function createBridgeClient(opts: ClientOptions): BridgeClient {
       return s ? { kind: 'state', state: s } : { kind: 'error', status: r.status };
     },
 
-    async command(cmd) {
-      const r = await authed({ path: '/v1/command', query: {}, body: { cmd } });
-      if (!(r instanceof Response)) return r;
-      if (r.status === 401) return { kind: 'unauthorized' };
-      if (!r.ok) return { kind: 'error', status: r.status };
-      return { kind: 'ok' };
+    command: (cmd, src) => post(src ? { cmd, src } : { cmd }),
+    seek: (byMs, src) => {
+      const by = Math.round(byMs);
+      return post(src ? { cmd: 'seek', by, src } : { cmd: 'seek', by });
     },
   };
 }

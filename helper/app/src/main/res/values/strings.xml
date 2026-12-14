@@ -4,7 +4,7 @@
     <string name="notif_channel_name">Bridge status</string>
     <string name="notif_title">Music Remote Helper running</string>
     <string name="notif_text">Local bridge on 127.0.0.1:%1$d</string>
-    <string name="switch_bridge">Bridge on</string>
+    <string name="switch_bridge">Server on</string>
     <string name="token_label">Pairing token</string>
     <string name="copy">Copy</string>
     <string name="copied">Token copied</string>
@@ -21,4 +21,9 @@
     <string name="status_now_track">Now: %1$s \u2013 %2$s (%3$s)</string>
     <string name="open_notification_access">Notification access settings</string>
     <string name="open_battery">Battery optimisation settings</string>
+    <string name="status_audio_on">Audio output now: playing</string>
+    <string name="status_audio_off">Audio output now: silent</string>
+    <string name="activity_title">Activity (newest first: commands received, player state changes)</string>
+    <string name="activity_empty">nothing yet</string>
+    <string name="activity_audio_header">-- audio route (last 20) --</string>
 </resources>

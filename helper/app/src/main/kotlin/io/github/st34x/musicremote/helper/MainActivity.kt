@@ -15,10 +15,13 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import io.github.st34x.musicremote.helper.core.ActivityLog
 import io.github.st34x.musicremote.helper.core.PlayState
 
 class MainActivity : Activity() {
@@ -28,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var tokenView: TextView
     private lateinit var statusView: TextView
     private lateinit var serverView: TextView
+    private lateinit var activityView: TextView
     private var defaultTextColor = 0
     private var startRequestedAt = 0L
     private val ui = Handler(Looper.getMainLooper())
@@ -44,6 +48,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applySystemInsets(findViewById(R.id.root))
         tokens = TokenStore(this)
         repo = MediaRepo(this) // read-only here: never started, so it registers no callbacks
 
@@ -51,6 +56,7 @@ class MainActivity : Activity() {
         tokenView = findViewById(R.id.token)
         statusView = findViewById(R.id.status)
         serverView = findViewById(R.id.server_state)
+        activityView = findViewById(R.id.activity_log)
         defaultTextColor = serverView.currentTextColor
 
         switchView.setOnCheckedChangeListener { _, checked ->
@@ -80,6 +86,18 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), fallback)
         }
+    }
+
+    // targetSdk 36 draws edge-to-edge: without this the first views sit under the status bar / title bar
+    // (and under a camera cutout or the navigation bar). The content keeps its own 16dp padding.
+    private fun applySystemInsets(root: View) {
+        val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(types)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        root.requestApplyInsets()
     }
 
     override fun onResume() {
@@ -134,7 +152,16 @@ class MainActivity : Activity() {
             } else {
                 getString(R.string.status_now_track, st.title, st.artist.ifEmpty { "?" }, st.state)
             }
-        statusView.text = listOf(getString(access), now).joinToString("\n") + warn
+        val audio =
+            when (repo.audioOutActive()) {
+                true -> getString(R.string.status_audio_on)
+                false -> getString(R.string.status_audio_off)
+                null -> null
+            }
+        statusView.text = listOfNotNull(getString(access), now, audio).joinToString("\n") + warn
+        val log = ActivityLog.shared.lines()
+        activityView.text =
+            ActivityLog.screenText(log, ActivityLog.audio.lines(), getString(R.string.activity_empty), getString(R.string.activity_audio_header))
     }
 
     private fun copyToken() {

@@ -17,7 +17,7 @@ export type LayoutLimits = { maxLineChars: number; maxTextBytes: number };
 
 export const MESSAGES = {
   connecting: 'Connecting to helper',
-  'helper-down': 'Helper not running',
+  'helper-down': 'Start Music Remote Helper on your phone',
   blocked: 'Blocked by app',
   'helper-error': 'Helper error',
   'wrong-token': 'Wrong token',

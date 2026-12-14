@@ -8,4 +8,10 @@ object Config {
 
     /** The session this app follows when present (YouTube Music on Android). */
     const val PREFERRED_PLAYER_PACKAGE = "com.google.android.apps.youtube.music"
+
+    /** A relative seek within this time of the previous one counts from our own target (players report late). */
+    const val SEEK_TRUST_MS = 4000L
+
+    /** How often the audio watch samples volume / mute / routing for the activity log (they have no listener). */
+    const val AUDIO_SAMPLE_MS = 1000L
 }

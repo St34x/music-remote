@@ -1,72 +1,28 @@
-// Entry point: wires the SDK bridge, the glasses text container, the controller and the phone page.
-import {
-  CreateStartUpPageContainer,
-  OsEventTypeList,
-  StartUpPageCreateResult,
-  TextContainerProperty,
-  TextContainerUpgrade,
-  waitForEvenAppBridge,
-} from '@evenrealities/even_hub_sdk';
-import type { EvenAppBridge, EvenHubEvent } from '@evenrealities/even_hub_sdk';
+// Entry point: wires the SDK bridge, the glasses page, the controller, the tap menu and the phone page.
+import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+import type { EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { createBridgeClient } from './bridgeClient.ts';
+import type { CommandResult } from './bridgeClient.ts';
 import { defaultSettings } from './config.ts';
 import { createController } from './controller.ts';
 import type { Controller } from './controller.ts';
 import { mountDiagPanel } from './diagPanel.ts';
 import { buildProbes, envLines, report, runChecks } from './diagnostics.ts';
 import type { ProbeResult } from './diagnostics.ts';
-import { actionFor, createDeduper, readInput } from './gestures.ts';
+import { handleEvent, requestExit } from './events.ts';
+import { createGlassesPage } from './glassesPage.ts';
+import { createDeduper, readInput } from './gestures.ts';
 import { linkText, mountPhonePage } from './phonePage.ts';
-import type { PhonePage } from './phonePage.ts';
+import { createTokenStore } from './tokenStore.ts';
+import type { SyncStore } from './tokenStore.ts';
+import { createUi } from './ui.ts';
 import { PLUGIN_VERSION, SDK_VERSION } from './version.ts';
 
 const settings = defaultSettings;
-const CONTAINER = { containerID: 1, containerName: 'main' };
 const BRIDGE_WAIT_MS = 5000;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
-}
-
-/** Sends text updates one at a time; only the newest pending text is sent. */
-function createTextSink(bridge: EvenAppBridge, page: PhonePage) {
-  let busy = false;
-  let pending: string | null = null;
-  async function flush(): Promise<void> {
-    if (busy || pending === null) return;
-    busy = true;
-    const content = pending;
-    pending = null;
-    try {
-      const ok = await bridge.textContainerUpgrade(new TextContainerUpgrade({ ...CONTAINER, content }));
-      if (!ok) page.logEvent('glasses text update refused');
-    } catch (e) {
-      page.logEvent(`glasses text update failed: ${String(e)}`);
-    } finally {
-      busy = false;
-      void flush();
-    }
-  }
-  return (text: string) => {
-    pending = text;
-    void flush();
-  };
-}
-
-async function createPage(bridge: EvenAppBridge, text: string): Promise<StartUpPageCreateResult> {
-  const textObject = [
-    new TextContainerProperty({
-      ...CONTAINER,
-      xPosition: 0,
-      yPosition: 0,
-      width: 576,
-      height: 288,
-      paddingLength: 8,
-      content: text,
-      isEventCapture: 1,
-    }),
-  ];
-  return bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 1, textObject }));
 }
 
 /** Diagnostics panel on the phone page: environment facts, then the five checks on "Run checks". */
@@ -106,19 +62,11 @@ function setupDiagnostics(getBridge: () => EvenAppBridge | null, getToken: () =>
   return show;
 }
 
-function handleEvent(bridge: EvenAppBridge, ctl: Controller, page: PhonePage, ev: EvenHubEvent): void {
-  if (ev.sysEvent?.eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) void ctl.pollNow();
-  const input = readInput(ev);
-  if (!input) return;
-  const action = actionFor(input.gesture);
-  const what = action.kind === 'command' ? action.cmd : action.kind;
-  page.logEvent(`${input.gesture} from ${input.source} (${input.raw}) -> ${what}`);
-  if (action.kind === 'command') {
-    void ctl.command(action.cmd).then((r) => {
-      if (r.kind !== 'ok') page.logEvent(`${action.cmd} failed: ${r.kind}`);
-    });
-  } else if (action.kind === 'exit') {
-    void bridge.shutDownPageContainer(settings.exitMode);
+function localStore(): SyncStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
   }
 }
 
@@ -126,16 +74,17 @@ async function main(): Promise<void> {
   let token = '';
   let ctl: Controller | null = null;
   let bridge: EvenAppBridge | null = null;
+  let store = createTokenStore(settings.tokenStorageKey, null, localStore());
   const page = mountPhonePage(document, settings.eventLogSize, (t) => {
     token = t;
-    const save = bridge ? bridge.setLocalStorage(settings.tokenStorageKey, t) : Promise.resolve(false);
-    void save.then((ok) => page.logEvent(ok ? 'token saved' : 'token NOT saved (no app storage)'));
+    void store.save(t).then((ok) => page.logEvent(ok ? 'token saved' : 'token NOT saved (no storage)'));
     void ctl?.resetAndPoll();
   });
   page.setStatus('Waiting for the app bridge');
   const refreshDiag = setupDiagnostics(() => bridge, () => token);
   bridge = await withTimeout(waitForEvenAppBridge(), BRIDGE_WAIT_MS);
-  if (bridge) token = (await bridge.getLocalStorage(settings.tokenStorageKey).catch(() => '')) ?? '';
+  store = createTokenStore(settings.tokenStorageKey, bridge, localStore());
+  token = await store.load();
   page.setToken(token);
   void refreshDiag();
 
@@ -145,34 +94,60 @@ async function main(): Promise<void> {
     getToken: () => token,
   });
   const b = bridge;
-  const sink = b ? createTextSink(b, page) : null;
-  let pageReady = false;
+  const log = (t: string): void => page.logEvent(t);
+  const glasses = b
+    ? createGlassesPage(b, {
+        rebuildSpacingMs: settings.menu.rebuildSpacingMs,
+        rebuildTimeoutMs: settings.menu.rebuildTimeoutMs,
+        textTimeoutMs: settings.menu.textTimeoutMs,
+        now: () => performance.now(),
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        log,
+      })
+    : null;
+  const accepted = (r: CommandResult): boolean => {
+    if (r.kind !== 'ok') log(`command failed: ${r.kind}${r.kind === 'refused' ? ` (${r.error})` : ''}`);
+    return r.kind === 'ok';
+  };
+  const ui = createUi({
+    settings: settings.menu,
+    timers: {
+      now: () => performance.now(),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    },
+    date: () => new Date(),
+    send: async (cmd, src) => (ctl ? accepted(await ctl.command(cmd, src)) : false),
+    seek: async (ms, src) => (ctl ? accepted(await ctl.seek(ms, src)) : false),
+    pollNow: () => void ctl?.pollNow(),
+    exit: () => (b ? requestExit(b, settings.exitMode, log) : log('no app bridge: cannot exit')),
+    changed: () => redraw(),
+    log,
+  });
+  function redraw(): void {
+    if (!glasses || !ctl) return;
+    const s = ui.screen();
+    void glasses.show({ info: s.info ?? ctl.text, menu: s.menu, clock: s.clock, volume: s.volume });
+  }
   ctl = createController({
     client,
     settings,
     hasToken: () => token !== '',
-    onText: (text) => {
-      if (pageReady) sink?.(text);
-    },
+    onText: redraw,
+    onView: (view, state) => ui.onView(view, state),
     onLink: (link) => page.setStatus(linkText(link)),
   });
   page.setStatus(linkText(ctl.link));
-  if (!b) {
-    page.logEvent('no app bridge: glasses display and token storage unavailable');
-    ctl.start();
-    return;
-  }
+  if (!b) log('no app bridge: glasses display and token storage unavailable');
   ctl.start();
-  const created = await createPage(b, ctl.text);
-  page.logEvent(`glasses page: ${created}`);
-  pageReady = created === StartUpPageCreateResult.success;
-  if (pageReady) sink?.(ctl.text);
+  setInterval(() => ui.tick(), settings.tickIntervalMs);
+  if (!b) return;
   const dedupe = createDeduper(settings.gestureDedupMs);
-  const c = ctl;
+  const deps = { ui, ctl, log };
   b.onEvenHubEvent((ev) => {
     const input = readInput(ev);
     if (input && !dedupe(input)) return;
-    handleEvent(b, c, page, ev);
+    handleEvent(deps, ev);
   });
 }
 

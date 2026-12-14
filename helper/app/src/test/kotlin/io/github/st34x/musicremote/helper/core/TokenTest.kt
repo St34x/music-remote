@@ -10,13 +10,20 @@ import java.security.SecureRandom
 /** Test doubles and helpers shared by the protocol tests. */
 class FakeBackend(var current: BridgeState = BridgeState(rev = 7, state = PlayState.PAUSED)) : BridgeBackend {
     val commands = mutableListOf<Command>()
+    val seeks = mutableListOf<Long>()
     var hasSession = true
+    var seekOutcome = SeekOutcome.OK
 
     override fun state(): BridgeState = current
 
     override fun command(cmd: Command): Boolean {
         commands += cmd
         return hasSession
+    }
+
+    override fun seekBy(byMs: Long): SeekOutcome {
+        seeks += byMs
+        return seekOutcome
     }
 }
 

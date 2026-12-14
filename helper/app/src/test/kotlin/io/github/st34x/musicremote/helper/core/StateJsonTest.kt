@@ -11,24 +11,29 @@ class StateJsonTest {
         val s =
             BridgeState(
                 rev = 42, state = PlayState.PLAYING, pkg = "com.example.player", title = "T", artist = "A",
-                album = "B", pos = 1500, dur = 200000,
+                album = "B", pos = 1500, dur = 200000, vol = 7, volMax = 15,
             )
         assertEquals(
             "{\"rev\":42,\"playing\":true,\"state\":\"playing\",\"pkg\":\"com.example.player\"," +
-                "\"title\":\"T\",\"artist\":\"A\",\"album\":\"B\",\"pos\":1500,\"dur\":200000}",
+                "\"title\":\"T\",\"artist\":\"A\",\"album\":\"B\",\"pos\":1500,\"dur\":200000,\"vol\":7,\"volMax\":15}",
             s.toJson(),
         )
     }
 
     @Test
     fun parsesBackWithExpectedTypes() {
-        val m = Json.parseFlatObject(BridgeState(5, PlayState.PAUSED, "p", "t", "a", "b", 10, 20).toJson())!!
-        assertEquals(setOf("rev", "playing", "state", "pkg", "title", "artist", "album", "pos", "dur"), m.keys)
+        val m = Json.parseFlatObject(BridgeState(5, PlayState.PAUSED, "p", "t", "a", "b", 10, 20, 3, 25).toJson())!!
+        assertEquals(
+            setOf("rev", "playing", "state", "pkg", "title", "artist", "album", "pos", "dur", "vol", "volMax"),
+            m.keys,
+        )
         assertEquals(5.0, m["rev"])
         assertEquals(false, m["playing"])
         assertEquals("paused", m["state"])
         assertEquals(10.0, m["pos"])
         assertEquals(20.0, m["dur"])
+        assertEquals(3.0, m["vol"])
+        assertEquals(25.0, m["volMax"])
     }
 
     @Test
@@ -46,6 +51,8 @@ class StateJsonTest {
         assertEquals(false, m["playing"])
         assertEquals("", m["title"])
         assertEquals(0.0, m["dur"])
+        assertEquals(0.0, m["vol"])
+        assertEquals(0.0, m["volMax"])
     }
 
     @Test

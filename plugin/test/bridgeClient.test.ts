@@ -131,6 +131,18 @@ describe('bridge client simple-mode wire format', () => {
     assert.deepEqual(init, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"cmd":"next","t":"tok"}' });
   });
 
+  it('command sends src (the input that caused it) next to cmd and t; without src the body is unchanged', async () => {
+    const bodies: string[] = [];
+    const spy = async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return new Response('{"ok":true}', { status: 200 });
+    };
+    const c = createBridgeClient({ baseUrl: 'http://h', timeoutMs: 100, getToken: () => 'tok', fetchImpl: spy });
+    assert.deepEqual(await c.command('toggle', 'click/ring sys:0'), { kind: 'ok' });
+    assert.deepEqual(await c.command('next'), { kind: 'ok' });
+    assert.deepEqual(bodies, ['{"cmd":"toggle","src":"click/ring sys:0","t":"tok"}', '{"cmd":"next","t":"tok"}']);
+  });
+
   it('state sends since and t, no X-Bridge-Token', async () => {
     const seen: { url: string; init?: RequestInit }[] = [];
     const spy = async (url: string, init?: RequestInit) => {
@@ -181,6 +193,71 @@ describe('bridge client failure paths', () => {
     assert.equal(parseState({ rev: 1, state: 'dancing' }), null);
     assert.equal(parseState({ state: 'playing' }), null);
     const s = parseState({ rev: 2, state: 'paused', title: 5, pos: -3 });
-    assert.deepEqual(s, { rev: 2, playing: false, state: 'paused', pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0 });
+    assert.deepEqual(s, {
+      rev: 2, playing: false, state: 'paused', pkg: '', title: '', artist: '', album: '', pos: 0, dur: 0, vol: 0, volMax: 0,
+    });
+    assert.deepEqual(parseState({ rev: 3, state: 'playing', vol: 4, volMax: 25 })?.vol, 4);
+    assert.deepEqual(parseState({ rev: 3, state: 'playing', vol: 'x', volMax: -1 })?.volMax, 0);
+  });
+});
+
+describe('bridge client: volume and seek', () => {
+  let mock: { url: string; close(): Promise<void>; setMode(m: string): void };
+  const client = () => createBridgeClient({ baseUrl: mock.url, timeoutMs: 2000, getToken: () => TOKEN });
+  const state = async () => {
+    const r = await client().state();
+    assert.equal(r.kind, 'state');
+    return r.kind === 'state' ? r.state : null;
+  };
+
+  before(async () => {
+    mock = await startMockHelper({ token: TOKEN, port: 0, log: null });
+  });
+  after(async () => {
+    await mock.close();
+  });
+
+  it('state carries the volume level and scale; volup/voldown move it one step', async () => {
+    const s0 = await state();
+    assert.ok(s0 && s0.volMax > 0);
+    assert.deepEqual(await client().command('volup', 'menu volup'), { kind: 'ok' });
+    assert.equal((await state())?.vol, (s0?.vol ?? 0) + 1);
+    assert.deepEqual(await client().command('voldown'), { kind: 'ok' });
+    assert.equal((await state())?.vol, s0?.vol);
+  });
+
+  it('seek moves the position by signed milliseconds', async () => {
+    const before = (await state())?.pos ?? 0;
+    assert.deepEqual(await client().seek(30000, 'menu seekfwd'), { kind: 'ok' });
+    const after = (await state())?.pos ?? 0;
+    assert.ok(after >= before + 29000, `${before} -> ${after}`);
+    assert.deepEqual(await client().seek(-600000), { kind: 'ok' });
+    assert.ok(((await state())?.pos ?? 1e9) < 2000);
+  });
+
+  it('an ok:false answer is a refusal with its error', async () => {
+    mock.setMode('none');
+    try {
+      assert.deepEqual(await client().command('volup'), { kind: 'refused', error: 'no-session' });
+      assert.deepEqual(await client().seek(10000), { kind: 'refused', error: 'no-session' });
+    } finally {
+      mock.setMode('normal');
+    }
+  });
+
+  it('seek is a text/plain POST with cmd seek, whole-ms by, src and t', async () => {
+    const bodies: string[] = [];
+    const spy = async (_url: string, init?: RequestInit) => {
+      assertSimpleRequest(init);
+      bodies.push(String(init?.body));
+      return new Response('{"ok":false,"error":"cannot-seek"}', { status: 200 });
+    };
+    const c = createBridgeClient({ baseUrl: 'http://h', timeoutMs: 100, getToken: () => 'tok', fetchImpl: spy });
+    assert.deepEqual(await c.seek(-10000.4, 'menu seekback'), { kind: 'refused', error: 'cannot-seek' });
+    assert.deepEqual(await c.seek(20000), { kind: 'refused', error: 'cannot-seek' });
+    assert.deepEqual(bodies, [
+      '{"cmd":"seek","by":-10000,"src":"menu seekback","t":"tok"}',
+      '{"cmd":"seek","by":20000,"t":"tok"}',
+    ]);
   });
 });

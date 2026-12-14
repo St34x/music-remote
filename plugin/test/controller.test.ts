@@ -93,7 +93,8 @@ describe('controller', () => {
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
     ctl.start();
     await ft.advance(0);
-    assert.equal(ctl.text, 'Music\nHelper not running');
+    assert.equal(ctl.text, 'Music\nStart Music Remote Helper on your\nphone');
+    assert.ok(ctl.text.trim().length > 0, 'glasses are never blank while the helper is missing');
     await ft.advance(4900);
     assert.equal(client.calls.length, 1);
     await ft.advance(200);

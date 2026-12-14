@@ -1,5 +1,7 @@
 package io.github.st34x.musicremote.helper.core
 
+import kotlin.math.roundToLong
+
 /** Playback state names used on the wire. */
 object PlayState {
     const val PLAYING = "playing"
@@ -19,6 +21,9 @@ data class BridgeState(
     val album: String = "",
     val pos: Long = 0,
     val dur: Long = 0,
+    /** Volume step the volup/voldown commands move, on the phone's own scale; 0 with [volMax] 0 = unknown. */
+    val vol: Int = 0,
+    val volMax: Int = 0,
 ) {
     val playing: Boolean get() = state == PlayState.PLAYING
 
@@ -31,7 +36,9 @@ data class BridgeState(
             ",\"artist\":${Json.quote(artist)}" +
             ",\"album\":${Json.quote(album)}" +
             ",\"pos\":$pos" +
-            ",\"dur\":$dur}"
+            ",\"dur\":$dur" +
+            ",\"vol\":$vol" +
+            ",\"volMax\":$volMax}"
 }
 
 enum class Command(val wire: String) {
@@ -40,6 +47,8 @@ enum class Command(val wire: String) {
     TOGGLE("toggle"),
     NEXT("next"),
     PREV("prev"),
+    VOLUP("volup"),
+    VOLDOWN("voldown"),
     ;
 
     companion object {
@@ -47,11 +56,19 @@ enum class Command(val wire: String) {
         fun parse(body: String?): Command? {
             if (body == null) return null
             val obj = Json.parseFlatObject(body) ?: return null
-            val name = obj["cmd"] as? String ?: return null
-            return entries.firstOrNull { it.wire == name }
+            return fromWire(obj["cmd"])
         }
+
+        fun fromWire(name: Any?): Command? = entries.firstOrNull { it.wire == name }
+
+        /** What actually goes to the player: TOGGLE becomes PAUSE when [state] is playing, else PLAY. */
+        fun resolve(cmd: Command, state: String): Command =
+            if (cmd != TOGGLE) cmd else if (state == PlayState.PLAYING) PAUSE else PLAY
     }
 }
+
+/** Result of a relative seek. */
+enum class SeekOutcome { OK, NO_SESSION, CANNOT_SEEK }
 
 /** What the HTTP layer needs from the media side. */
 interface BridgeBackend {
@@ -59,6 +76,15 @@ interface BridgeBackend {
 
     /** Returns false when there is no media session to send the command to. */
     fun command(cmd: Command): Boolean
+
+    /**
+     * Like [command], but says what was sent and to whom (for the activity log), e.g.
+     * "pause -> YT Music (was playing)"; null when there is no media session.
+     */
+    fun commandDetailed(cmd: Command): String? = if (command(cmd)) cmd.wire else null
+
+    /** Moves playback by [byMs] (signed) from where it is now, clamped to the track. */
+    fun seekBy(byMs: Long): SeekOutcome
 }
 
 data class ApiRequest(
@@ -79,6 +105,8 @@ data class ApiResponse(
 class ApiHandler(
     private val token: () -> String,
     private val backend: BridgeBackend,
+    /** Every command call (accepted or refused) is written here when set. */
+    private val log: ActivityLog? = null,
 ) {
     fun handle(req: ApiRequest): ApiResponse {
         val method = req.method.uppercase()
@@ -89,7 +117,10 @@ class ApiHandler(
             return if (method == "GET") respond(200, "{\"ok\":true,\"v\":1}") else methodNotAllowed("GET")
         }
 
-        if (!authorized(req, method)) return error(401, "unauthorized")
+        if (!authorized(req, method)) {
+            if (path == COMMAND_PATH) log?.add("command refused: wrong or missing token")
+            return error(401, "unauthorized")
+        }
 
         return when (path) {
             STATE_PATH -> if (method == "GET") state(req) else methodNotAllowed("GET")
@@ -132,12 +163,49 @@ class ApiHandler(
     private fun command(req: ApiRequest): ApiResponse {
         val body = req.body
         if (body != null && body.length > MAX_BODY_CHARS) return error(413, "too-large")
-        val cmd = Command.parse(body) ?: return error(400, "unknown-cmd")
-        return if (backend.command(cmd)) {
-            respond(200, "{\"ok\":true}")
-        } else {
-            respond(200, "{\"ok\":false,\"error\":\"no-session\"}")
+        val obj = body?.let { Json.parseFlatObject(it) }
+        if (obj != null && obj["cmd"] == SEEK_CMD) return seek(req, obj["by"])
+        val cmd = obj?.let { Command.fromWire(it["cmd"]) }
+        if (cmd == null) {
+            log?.add("command refused: unknown-cmd (${source(req)})")
+            return error(400, "unknown-cmd")
         }
+        val sent = backend.commandDetailed(cmd)
+        log?.add("${cmd.wire} from ${source(req)} -> ${sent ?: "no-session"}")
+        return if (sent != null) ok() else noSession()
+    }
+
+    /** `{"cmd":"seek","by":<signed ms>}`; `by` must be a finite number (rounded to whole ms). */
+    private fun seek(req: ApiRequest, by: Any?): ApiResponse {
+        val ms = (by as? Double)?.takeIf { it.isFinite() }
+        if (ms == null) {
+            log?.add("command refused: seek bad-arg (${source(req)})")
+            return error(400, "bad-arg")
+        }
+        val outcome = backend.seekBy(ms.roundToLong())
+        log?.add("seek ${ms.roundToLong()} ms from ${source(req)} -> ${outcome.name.lowercase().replace('_', '-')}")
+        return when (outcome) {
+            SeekOutcome.OK -> ok()
+            SeekOutcome.NO_SESSION -> noSession()
+            SeekOutcome.CANNOT_SEEK -> error(200, "cannot-seek")
+        }
+    }
+
+    private fun ok() = respond(200, "{\"ok\":true}")
+
+    private fun noSession() = error(200, "no-session")
+
+    /**
+     * Who asked, for the log: the optional `src` field of the POST body (plugin >= 0.1.3 names the
+     * gesture, e.g. "click/ring sys:0"), else the Origin header, else "?". Never the token.
+     */
+    private fun source(req: ApiRequest): String {
+        val body = req.body
+        val src =
+            if (body != null && body.length <= MAX_BODY_CHARS) Json.parseFlatObject(body)?.get(SRC_PARAM) as? String else null
+        if (!src.isNullOrBlank()) return ActivityLog.clean(src)
+        val origin = req.headers.entries.firstOrNull { it.key.equals("Origin", ignoreCase = true) }?.value
+        return if (origin.isNullOrBlank()) "?" else "origin " + ActivityLog.clean(origin)
     }
 
     private fun methodNotAllowed(allow: String): ApiResponse {
@@ -153,8 +221,10 @@ class ApiHandler(
         const val HEALTH_PATH = "/v1/health"
         const val STATE_PATH = "/v1/state"
         const val COMMAND_PATH = "/v1/command"
+        const val SEEK_CMD = "seek"
         const val TOKEN_HEADER = "X-Bridge-Token"
         const val TOKEN_PARAM = "t"
+        const val SRC_PARAM = "src"
         const val MAX_BODY_CHARS = 4096
         const val CONTENT_TYPE = "application/json; charset=utf-8"
 

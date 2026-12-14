@@ -32,7 +32,7 @@ Plugin behaviour (since plugin 0.1.1): every authenticated call uses simple mode
 
 | result | glasses text |
 |---|---|
-| `GET /v1/health` fails too | `Helper not running` |
+| `GET /v1/health` fails too | `Start Music Remote Helper on your phone` (plugin 0.1.2; `Helper not running` before) |
 | health answers, the token call fails at the network level | `Blocked by app` |
 | `401` | `Wrong token` |
 | another unexpected HTTP status | `Helper error` |
@@ -64,7 +64,7 @@ Access-Control-Max-Age: 600
 `200` with:
 
 ```json
-{"rev":1792400000,"playing":true,"state":"playing","pkg":"com.google.android.apps.youtube.music","title":"Song","artist":"Artist","album":"Album","pos":83000,"dur":215000}
+{"rev":1792400000,"playing":true,"state":"playing","pkg":"com.google.android.apps.youtube.music","title":"Song","artist":"Artist","album":"Album","pos":83000,"dur":215000,"vol":7,"volMax":15}
 ```
 
 | field | type | meaning |
@@ -76,8 +76,9 @@ Access-Control-Max-Age: 600
 | `title`, `artist`, `album` | string | `""` when unknown |
 | `pos` | number (ms) | Playback position, extrapolated to the moment of the response while playing (clamped to `dur` when `dur > 0`); 0 if unknown |
 | `dur` | number (ms) | Track duration; 0 if unknown |
+| `vol`, `volMax` | number | Volume step and scale of what `volup`/`voldown` move (helper >= 0.1.4): the followed session's own volume when it reports one (`MediaController.getPlaybackInfo`, e.g. a cast device), else the music stream (`AudioManager.STREAM_MUSIC`). The scale is device dependent (15, 25, 30 ...). `0`/`0` = unknown (no-access, or an older helper: the plugin then offers no volume column). A change moves `rev`. |
 
-`no-access` and `none` keep the full shape with empty strings and zeros, for example `{"rev":1792400001,"playing":false,"state":"no-access","pkg":"","title":"","artist":"","album":"","pos":0,"dur":0}`.
+`no-access` and `none` keep the full shape with empty strings and zeros, for example `{"rev":1792400001,"playing":false,"state":"no-access","pkg":"","title":"","artist":"","album":"","pos":0,"dur":0,"vol":0,"volMax":0}`. `none` still reports the music stream volume.
 
 Session choice: the controller whose package is the preferred player (`com.google.android.apps.youtube.music`, constant `Config.PREFERRED_PLAYER_PACKAGE`), else the first session that is playing, else the first session.
 
@@ -87,14 +88,20 @@ Session choice: the controller whose package is the preferred player (`com.googl
 
 ### `POST /v1/command`
 
-Body: `{"cmd":"play"}` where `cmd` is one of `play`, `pause`, `toggle`, `next`, `prev` (exact, lower case). Extra keys are ignored (except `t`, the simple-mode token). Header clients send `Content-Type: application/json`; simple mode sends `Content-Type: text/plain` with the same JSON plus `t`.
+Body: `{"cmd":"play"}` where `cmd` is one of `play`, `pause`, `toggle`, `next`, `prev`, `volup`, `voldown` (helper >= 0.1.4), or `seek` with `by` (below) (exact, lower case). Extra keys are ignored (except `t`, the simple-mode token, and `src`). Header clients send `Content-Type: application/json`; simple mode sends `Content-Type: text/plain` with the same JSON plus `t`.
 
 - `200 {"ok":true}` command sent to the followed session.
 - `200 {"ok":false,"error":"no-session"}` valid command but nothing to send it to (no session, or no notification access).
+- `200 {"ok":false,"error":"cannot-seek"}` `seek` to a player that does not accept seeks (no `PlaybackState.ACTION_SEEK_TO`, e.g. live streams) or reports no position.
 - `400 {"ok":false,"error":"unknown-cmd"}` unknown command, malformed JSON or empty body.
+- `400 {"ok":false,"error":"bad-arg"}` `seek` without a finite number `by`.
 - `413 {"ok":false,"error":"too-large"}` body over 4096 characters.
 
-`toggle` pauses when the session is playing, otherwise plays. The command is fire-and-forget: poll `/v1/state` to see the effect.
+`toggle` pauses when the session is playing, otherwise plays. `volup` / `voldown` move the followed session's volume one step (`MediaController.adjustVolume(ADJUST_RAISE / ADJUST_LOWER, 0)`: no system volume panel; for a local player that is the music stream, for a cast session the remote device). `seek`: `{"cmd":"seek","by":-10000}` moves playback by `by` milliseconds (signed, rounded to whole ms) from where it is now, clamped to `[0, dur]` (clamped only at 0 when dur is unknown; `TransportControls.seekTo`); a second seek within 4 s counts from the first one's target, because players report the new position late. Commands are fire-and-forget: poll `/v1/state` to see the effect.
+
+Optional `src` (helper >= 0.1.3, plugin >= 0.1.3): a short text naming the input that caused the command, e.g. `{"cmd":"toggle","src":"menu playpause <- click/ring sys:0","t":"..."}`. It changes nothing in the answer; the helper writes every command (time, `cmd`, `src` or the `Origin` header, what was sent to which player, and the result; for `seek` the milliseconds and the outcome) plus every play-state change of the followed session to the activity list on its main screen (last 20, newest first). Refused command calls (wrong token, unknown command, bad seek) are listed too (a wrong-token line carries no `src`); the token never is. Helper 0.1.4 also lists audio routing changes there, in their own 20-line buffer shown under the command lines (audio mode, communication device, Bluetooth SCO, Bluetooth/LE outputs, output devices added or removed with the present ones at start as one line, music stream volume and mute, active players with usage and output device); it only reads them.
+
+Plugin (0.1.3) use: every command comes from the tap menu (`prev`, `seek` by -10 s, `toggle`, `seek` by +10 s, `next`, `volup`, `voldown`) or, on the minimal screen, from the volume column (`volup` / `voldown`); see `plugin/README.md`.
 
 ## Other status codes
 
@@ -107,4 +114,4 @@ Body: `{"cmd":"play"}` where `cmd` is one of `play`, `pause`, `toggle`, `next`, 
 
 ## Not in v1
 
-`seek`, `like`, `canSeek`/`canLike` fields, WebSocket push. They are planned for later versions; `v` in `/v1/health` and the `/v1/` prefix are the extension points.
+`like`, `canSeek`/`canLike` fields, absolute seek, WebSocket push. They are planned for later versions; `v` in `/v1/health` and the `/v1/` prefix are the extension points.

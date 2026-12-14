@@ -25,6 +25,8 @@ export type ControllerDeps = {
   /** Called with the full container text, only when it changed. */
   onText: (text: string) => void;
   onLink?: (link: Link) => void;
+  /** Called on every render (poll answers and the local tick) with the view and the last state. */
+  onView?: (view: View, state: HelperState | null) => void;
   timers?: Timers;
 };
 
@@ -68,10 +70,13 @@ export function createController(deps: ControllerDeps) {
   }
 
   function render(): void {
-    const text = renderText(deriveView(link, state, t.now() - fetchedAt), settings);
-    if (text === lastText) return;
-    lastText = text;
-    deps.onText(text);
+    const view = deriveView(link, state, t.now() - fetchedAt);
+    const text = renderText(view, settings);
+    if (text !== lastText) {
+      lastText = text;
+      deps.onText(text);
+    }
+    deps.onView?.(view, state);
   }
 
   function schedule(): void {
@@ -111,6 +116,13 @@ export function createController(deps: ControllerDeps) {
     }
   }
 
+  async function afterCommand(r: CommandResult): Promise<CommandResult> {
+    if (r.kind === 'unauthorized') setLink('unauthorized');
+    else if (r.kind === 'unreachable') setLink(r.reason);
+    await poll();
+    return r;
+  }
+
   return {
     start(): void {
       if (running) return;
@@ -136,12 +148,12 @@ export function createController(deps: ControllerDeps) {
       render();
       return poll();
     },
-    async command(cmd: Command): Promise<CommandResult> {
-      const r = await client.command(cmd);
-      if (r.kind === 'unauthorized') setLink('unauthorized');
-      else if (r.kind === 'unreachable') setLink(r.reason);
-      await poll();
-      return r;
+    async command(cmd: Command, src?: string): Promise<CommandResult> {
+      return afterCommand(await client.command(cmd, src));
+    },
+    /** Relative seek; like command, polls at once afterwards. */
+    async seek(byMs: number, src?: string): Promise<CommandResult> {
+      return afterCommand(await client.seek(byMs, src));
     },
     get link(): Link {
       return link;

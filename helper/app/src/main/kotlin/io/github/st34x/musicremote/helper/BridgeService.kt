@@ -12,6 +12,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import io.github.st34x.musicremote.helper.core.ActivityLog
 import io.github.st34x.musicremote.helper.core.ApiHandler
 
 /**
@@ -28,6 +29,7 @@ import io.github.st34x.musicremote.helper.core.ApiHandler
 class BridgeService : Service() {
     private var server: HttpServer? = null
     private var repo: MediaRepo? = null
+    private var audioWatch: AudioWatch? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,7 +64,7 @@ class BridgeService : Service() {
         val tokens = TokenStore(this)
         tokens.get() // make sure a token exists before the first request
         val mediaRepo = MediaRepo(this)
-        val srv = HttpServer(Config.PORT, ApiHandler({ tokens.get() }, mediaRepo))
+        val srv = HttpServer(Config.PORT, ApiHandler({ tokens.get() }, mediaRepo, ActivityLog.shared))
         try {
             srv.start(NANO_TIMEOUT_MS, true)
         } catch (e: Exception) {
@@ -72,6 +74,7 @@ class BridgeService : Service() {
         repo = mediaRepo
         running = true
         error = null
+        ActivityLog.shared.add("server started")
         Prefs.setLastError(applicationContext, null)
         // The server is up; a media problem must not take it down (state then reads no-access / none).
         try {
@@ -80,9 +83,16 @@ class BridgeService : Service() {
             Log.e(TAG, "media repo failed to start", e)
             warning = "media access: ${describe(e)}"
         }
+        // Read-only audio routing log (diagnosis of "time runs, no sound"); never blocks the server.
+        try {
+            audioWatch = AudioWatch(this, ActivityLog.audio).also { it.start() }
+        } catch (e: Throwable) {
+            Log.w(TAG, "audio watch failed to start", e)
+        }
     }
 
     private fun stopEverything() {
+        if (server != null) ActivityLog.shared.add("server stopped")
         try {
             server?.stop()
         } catch (e: Exception) {
@@ -95,6 +105,8 @@ class BridgeService : Service() {
             Log.w(TAG, "repo stop", e)
         }
         repo = null
+        audioWatch?.stop()
+        audioWatch = null
         running = false
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)

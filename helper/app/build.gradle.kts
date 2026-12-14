@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.st34x.musicremote.helper"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     compileOptions {
