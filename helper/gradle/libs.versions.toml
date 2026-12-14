@@ -1,0 +1,12 @@
+[versions]
+# AGP 9.4.1 pulls in Kotlin Gradle plugin 2.2.10 (built-in Kotlin); Gradle 9.8.0 is in gradle-wrapper.properties.
+agp = "9.4.1"
+nanohttpd = "2.3.1"
+junit = "4.13.2"
+
+[libraries]
+nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

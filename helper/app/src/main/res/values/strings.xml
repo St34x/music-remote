@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Music Remote Helper</string>
+    <string name="notif_channel_name">Bridge status</string>
+    <string name="notif_title">Music Remote Helper running</string>
+    <string name="notif_text">Local bridge on 127.0.0.1:%1$d</string>
+    <string name="switch_bridge">Bridge on</string>
+    <string name="token_label">Pairing token</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Token copied</string>
+    <string name="new_token">New token</string>
+    <string name="status_access_yes">Notification access: granted</string>
+    <string name="status_access_no">Notification access: NOT granted</string>
+    <string name="status_server_running">Server: running on 127.0.0.1:%1$d</string>
+    <string name="status_server_stopped">Server: stopped</string>
+    <string name="status_server_error">Server: stopped (%1$s)</string>
+    <string name="status_now_nothing">Now: nothing</string>
+    <string name="status_now_track">Now: %1$s \u2013 %2$s (%3$s)</string>
+    <string name="open_notification_access">Notification access settings</string>
+    <string name="open_battery">Battery optimisation settings</string>
+</resources>

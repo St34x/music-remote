@@ -1,0 +1,139 @@
+package io.github.st34x.musicremote.helper
+
+import io.github.st34x.musicremote.helper.core.ApiHandler
+import io.github.st34x.musicremote.helper.core.BridgeBackend
+import io.github.st34x.musicremote.helper.core.BridgeState
+import io.github.st34x.musicremote.helper.core.Command
+import io.github.st34x.musicremote.helper.core.Json
+import io.github.st34x.musicremote.helper.core.PlayState
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.net.URL
+
+/** Real sockets: starts the NanoHTTPD adapter on an ephemeral loopback port and talks HTTP to it. */
+class HttpServerTest {
+    private val token = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    private val seen = mutableListOf<Command>()
+    private val backend =
+        object : BridgeBackend {
+            override fun state() = BridgeState(11, PlayState.PLAYING, "pkg.x", "Title \"q\"", "Artist", "Album", 1000, 5000)
+
+            override fun command(cmd: Command): Boolean {
+                seen += cmd
+                return true
+            }
+        }
+    private lateinit var server: HttpServer
+    private var port = 0
+
+    @Before
+    fun start() {
+        server = HttpServer(0, ApiHandler({ token }, backend))
+        server.start(5000, true)
+        port = server.listeningPort
+    }
+
+    @After
+    fun stop() {
+        server.stop()
+    }
+
+    private class Reply(val code: Int, val body: String, val headers: Map<String, String>)
+
+    private fun call(
+        method: String,
+        path: String,
+        token: String? = this.token,
+        body: String? = null,
+    ): Reply {
+        val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 3000
+        c.readTimeout = 3000
+        if (token != null) c.setRequestProperty("X-Bridge-Token", token)
+        if (body != null) {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toByteArray()) }
+        }
+        val code = c.responseCode
+        val stream = if (code >= 400) c.errorStream else c.inputStream
+        val text = stream?.use { String(it.readBytes()) }.orEmpty()
+        val h = HashMap<String, String>()
+        for ((k, v) in c.headerFields) if (k != null) h[k.lowercase()] = v.joinToString(",")
+        return Reply(code, text, h)
+    }
+
+    @Test
+    fun healthWithoutToken() {
+        val r = call("GET", "/v1/health", token = null)
+        assertEquals(200, r.code)
+        assertEquals("{\"ok\":true,\"v\":1}", r.body)
+        assertEquals("*", r.headers["access-control-allow-origin"])
+    }
+
+    @Test
+    fun stateNeedsToken() {
+        assertEquals(401, call("GET", "/v1/state", token = null).code)
+        assertEquals(401, call("GET", "/v1/state", token = "wrong").code)
+        val r = call("GET", "/v1/state")
+        assertEquals(200, r.code)
+        assertEquals(backend.state().toJson(), r.body)
+        assertTrue(r.headers["content-type"]!!.startsWith("application/json"))
+        assertEquals("Title \"q\"", Json.parseFlatObject(r.body)!!["title"])
+    }
+
+    @Test
+    fun sinceGives304() {
+        val r = call("GET", "/v1/state?since=11")
+        assertEquals(304, r.code)
+        assertEquals("", r.body)
+        assertEquals("*", r.headers["access-control-allow-origin"])
+        assertEquals(200, call("GET", "/v1/state?since=10").code)
+    }
+
+    @Test
+    fun commandOkAndBad() {
+        val ok = call("POST", "/v1/command", body = "{\"cmd\":\"toggle\"}")
+        assertEquals(200, ok.code)
+        assertEquals("{\"ok\":true}", ok.body)
+        assertEquals(400, call("POST", "/v1/command", body = "{\"cmd\":\"nope\"}").code)
+        assertEquals(401, call("POST", "/v1/command", token = null, body = "{\"cmd\":\"play\"}").code)
+        assertEquals(listOf(Command.TOGGLE), seen)
+    }
+
+    @Test
+    fun optionsPreflight() {
+        val r = call("OPTIONS", "/v1/command", token = null)
+        assertEquals(204, r.code)
+        assertEquals("*", r.headers["access-control-allow-origin"])
+        assertEquals("X-Bridge-Token, Content-Type", r.headers["access-control-allow-headers"])
+        assertEquals("GET, POST, OPTIONS", r.headers["access-control-allow-methods"])
+    }
+
+    @Test
+    fun listensOnLoopbackOnly() {
+        var checked = 0
+        for (nic in NetworkInterface.getNetworkInterfaces()) {
+            for (addr in nic.inetAddresses) {
+                if (addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                checked++
+                try {
+                    Socket().use { it.connect(InetSocketAddress(addr, port), 500) }
+                    fail("server reachable on non-loopback address $addr")
+                } catch (e: java.io.IOException) {
+                    // expected: refused or timed out
+                }
+            }
+        }
+        println("non-loopback addresses probed: $checked")
+    }
+}
