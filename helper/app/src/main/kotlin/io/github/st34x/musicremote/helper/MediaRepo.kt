@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import io.github.st34x.musicremote.helper.core.ActivityLog
+import io.github.st34x.musicremote.helper.core.ArtCache
+import io.github.st34x.musicremote.helper.core.ArtImage
 import io.github.st34x.musicremote.helper.core.BridgeBackend
 import io.github.st34x.musicremote.helper.core.BridgeState
 import io.github.st34x.musicremote.helper.core.Command
@@ -38,6 +40,8 @@ class MediaRepo(context: Context) : BridgeBackend {
     private val listenerComponent = ComponentName(appContext, MediaListenerService::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val seekMemory = SeekMemory(Config.SEEK_TRUST_MS)
+    private val artLoader = ArtLoader(appContext.contentResolver)
+    private val artCache = ArtCache()
 
     private val lock = Any()
     private var rev = System.currentTimeMillis() / 1000
@@ -84,6 +88,9 @@ class MediaRepo(context: Context) : BridgeBackend {
     }
 
     override fun state(): BridgeState = refresh()
+
+    /** Art of the followed track (read afresh, so it matches the state just served); null when there is none. */
+    override fun art(): ArtImage? = refreshWithArt().second
 
     override fun command(cmd: Command): Boolean = commandDetailed(cmd) != null
 
@@ -136,56 +143,121 @@ class MediaRepo(context: Context) : BridgeBackend {
     }
 
     /** Fetches the sessions, keeps callbacks in sync, bumps [rev] on change and returns the snapshot. */
-    private fun refresh(): BridgeState =
+    private fun refresh(): BridgeState = refreshWithArt().first
+
+    /** A picture still to be loaded for [key]; the claim on [key] is held by whoever got this job. */
+    private class ArtJob(val key: String, val src: ArtLoader.Source)
+
+    private class ArtStep(val image: ArtImage?, val job: ArtJob?)
+
+    /** [state] is null only while [job] is pending (the round is then repeated after the load). */
+    private class Round(val state: BridgeState?, val art: ArtImage?, val job: ArtJob?)
+
+    /**
+     * [observe] under [lock]; when the art of the track still has to be loaded (a content:// open and decode
+     * can take as long as the player's provider wants), the load runs here with no lock held, its result is
+     * stored only if the track key is still the wanted one, and the snapshot is taken again. After
+     * [MAX_ART_ROUNDS] loads that did not stick (the track keeps changing) the snapshot goes out without art.
+     */
+    private fun refreshWithArt(): Pair<BridgeState, ArtImage?> {
+        var rounds = 0
+        while (true) {
+            val round = observe(allowLoad = rounds < MAX_ART_ROUNDS)
+            val job = round.job
+            if (job == null) return checkNotNull(round.state) to round.art
+            rounds++
+            var loaded: ArtImage? = null
+            var done = false
+            try {
+                loaded = artLoader.load(job.src)
+                done = true
+            } finally {
+                if (done) artCache.store(job.key, loaded) else artCache.release(job.key)
+            }
+        }
+    }
+
+    private fun observe(allowLoad: Boolean): Round =
         synchronized(lock) {
             val controllers = activeControllers()
             if (controllers == null) {
                 watched = emptyList()
                 sessionsListenerRegistered = false
+                artCache.clear()
                 track("-", PlayState.NO_ACCESS)
-                return bump("no-access", BridgeState(rev, PlayState.NO_ACCESS))
+                return Round(bump("no-access", BridgeState(rev, PlayState.NO_ACCESS)), null, null)
             }
             if (started) syncWatchers(controllers)
             val chosen = pick(controllers)
             val (vol, volMax) = volume(chosen)
             if (chosen == null) {
+                artCache.clear()
                 track("-", PlayState.NONE)
-                return bump("none|$vol|$volMax", BridgeState(rev, PlayState.NONE, vol = vol, volMax = volMax))
+                return Round(bump("none|$vol|$volMax", BridgeState(rev, PlayState.NONE, vol = vol, volMax = volMax)), null, null)
             }
             val md = chosen.metadata
             val ps = chosen.playbackState
             val state = mapState(ps?.state)
             track(label(chosen.packageName), state)
+            val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            val album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM)
             val dur = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0) ?: 0
             val rawPos = ps?.position?.takeIf { it >= 0 } ?: 0
             val updated = ps?.lastPositionUpdateTime ?: 0
             val speed = ps?.playbackSpeed ?: 0f
+            val art = artFor(listOf(chosen.packageName, title, artist, album, dur).joinToString("|"), md, allowLoad)
+            if (art.job != null) return Round(null, null, art.job)
+            val artId = art.image?.id
             val signature =
-                listOf(chosen.packageName, state, md?.getString(MediaMetadata.METADATA_KEY_TITLE),
-                    md?.getString(MediaMetadata.METADATA_KEY_ARTIST), dur, rawPos, updated, speed, vol, volMax).joinToString("|")
+                listOf(chosen.packageName, state, title, artist, dur, rawPos, updated, speed, vol, volMax, artId).joinToString("|")
             var pos = rawPos
             if (state == PlayState.PLAYING && updated > 0) {
                 pos += ((SystemClock.elapsedRealtime() - updated) * speed).toLong()
             }
             if (dur > 0) pos = pos.coerceAtMost(dur)
             pos = pos.coerceAtLeast(0)
-            bump(
-                signature,
-                BridgeState(
-                    rev = rev,
-                    state = state,
-                    pkg = chosen.packageName,
-                    title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
-                    artist = (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                        ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).orEmpty(),
-                    album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
-                    pos = pos,
-                    dur = dur,
-                    vol = vol,
-                    volMax = volMax,
-                ),
-            )
+            val snapshot =
+                bump(
+                    signature,
+                    BridgeState(
+                        rev = rev,
+                        state = state,
+                        pkg = chosen.packageName,
+                        title = title.orEmpty(),
+                        artist = (artist ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).orEmpty(),
+                        album = album.orEmpty(),
+                        pos = pos,
+                        dur = dur,
+                        vol = vol,
+                        volMax = volMax,
+                        artId = artId,
+                    ),
+                )
+            Round(snapshot, art.image, null)
         }
+
+    /**
+     * The art of the current track, recomputed only when [trackKey] or the art source changes (so a state poll
+     * costs no decoding). Only the started (service) instance reads art; the screen's read-only repo never does.
+     * Runs under [lock] and does no I/O and no decoding: a missing picture comes back as a [ArtJob] that the
+     * caller loads after releasing the lock. A content:// source is opened off the main thread only (callbacks
+     * arrive there): until an HTTP thread has loaded it, the art counts as absent. A key that another thread
+     * is loading right now is not loaded twice; its art shows up on a later poll.
+     */
+    private fun artFor(trackKey: String, md: MediaMetadata?, allowLoad: Boolean): ArtStep {
+        if (!started) return ArtStep(null, null)
+        val src = artLoader.source(md)
+        val key = "$trackKey|${src?.key ?: "none"}"
+        if (src == null) return ArtStep(artCache.lookup(key) { null }, null)
+        if (artCache.has(key)) return ArtStep(artCache.current(), null)
+        val mainThreadUri = src.bitmap == null && Looper.myLooper() == Looper.getMainLooper()
+        if (mainThreadUri || !allowLoad) {
+            artCache.retain(key)
+            return ArtStep(null, null)
+        }
+        return if (artCache.claim(key)) ArtStep(null, ArtJob(key, src)) else ArtStep(null, null)
+    }
 
     /** Bumps [rev] when [signature] changed and returns [snapshot] carrying the current rev. */
     private fun bump(signature: String, snapshot: BridgeState): BridgeState {
@@ -254,4 +326,9 @@ class MediaRepo(context: Context) : BridgeBackend {
             PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR -> PlayState.STOPPED
             else -> PlayState.NONE
         }
+
+    private companion object {
+        /** Art loads one refresh may do before it gives up and answers without a picture. */
+        const val MAX_ART_ROUNDS = 3
+    }
 }

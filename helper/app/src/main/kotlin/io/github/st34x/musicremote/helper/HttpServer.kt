@@ -49,8 +49,14 @@ class HttpServer(
     }
 
     private fun toNano(r: ApiResponse): Response {
-        val body = if (r.status == 204 || r.status == 304) "" else r.body
-        val out = newFixedLengthResponse(CodeStatus(r.status), ApiHandler.CONTENT_TYPE, body)
+        val bytes = r.bytes
+        val out =
+            if (bytes != null && r.status == 200) {
+                newFixedLengthResponse(CodeStatus(r.status), r.contentType, java.io.ByteArrayInputStream(bytes), bytes.size.toLong())
+            } else {
+                val body = if (r.status == 204 || r.status == 304) "" else r.body
+                newFixedLengthResponse(CodeStatus(r.status), ApiHandler.CONTENT_TYPE, body)
+            }
         r.headers.forEach { (k, v) -> out.addHeader(k, v) }
         return out
     }

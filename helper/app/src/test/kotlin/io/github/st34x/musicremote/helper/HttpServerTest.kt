@@ -1,6 +1,7 @@
 package io.github.st34x.musicremote.helper
 
 import io.github.st34x.musicremote.helper.core.ApiHandler
+import io.github.st34x.musicremote.helper.core.ArtImage
 import io.github.st34x.musicremote.helper.core.BridgeBackend
 import io.github.st34x.musicremote.helper.core.BridgeState
 import io.github.st34x.musicremote.helper.core.Command
@@ -23,9 +24,12 @@ import java.net.URL
 class HttpServerTest {
     private val token = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     private val seen = mutableListOf<Command>()
+    private var art: ArtImage? = null
     private val backend =
         object : BridgeBackend {
             override fun state() = BridgeState(11, PlayState.PLAYING, "pkg.x", "Title \"q\"", "Artist", "Album", 1000, 5000)
+
+            override fun art() = art
 
             override fun command(cmd: Command): Boolean {
                 seen += cmd
@@ -49,7 +53,7 @@ class HttpServerTest {
         server.stop()
     }
 
-    private class Reply(val code: Int, val body: String, val headers: Map<String, String>)
+    private class Reply(val code: Int, val body: String, val headers: Map<String, String>, val raw: ByteArray = ByteArray(0))
 
     private fun call(
         method: String,
@@ -70,10 +74,38 @@ class HttpServerTest {
         }
         val code = c.responseCode
         val stream = if (code >= 400) c.errorStream else c.inputStream
-        val text = stream?.use { String(it.readBytes()) }.orEmpty()
+        val raw = stream?.use { it.readBytes() } ?: ByteArray(0)
+        val text = String(raw)
         val h = HashMap<String, String>()
         for ((k, v) in c.headerFields) if (k != null) h[k.lowercase()] = v.joinToString(",")
-        return Reply(code, text, h)
+        return Reply(code, text, h, raw)
+    }
+
+    @Test
+    fun artOverRealSocket() {
+        val bytes = ByteArray(5000) { (it % 251).toByte() }
+        // no art yet: 404 with the usual headers; no token: 401
+        val none = call("GET", "/v1/art?t=$token", token = null)
+        assertEquals(404, none.code)
+        assertEquals("{\"ok\":false,\"error\":\"no-art\"}", none.body)
+        assertEquals("*", none.headers["access-control-allow-origin"])
+        assertEquals(401, call("GET", "/v1/art", token = null).code)
+        assertEquals(401, call("GET", "/v1/art?t=wrong", token = null).code)
+
+        art = ArtImage.of(bytes, ArtImage.JPEG)
+        assertEquals(401, call("GET", "/v1/art", token = null).code)
+        for (r in listOf(call("GET", "/v1/art?t=$token", token = null), call("GET", "/v1/art"))) {
+            assertEquals(200, r.code)
+            assertEquals("image/jpeg", r.headers["content-type"])
+            assertEquals("no-store", r.headers["cache-control"])
+            assertEquals("*", r.headers["access-control-allow-origin"])
+            assertEquals("true", r.headers["access-control-allow-private-network"])
+            assertEquals(bytes.size.toString(), r.headers["content-length"])
+            assertTrue(bytes.contentEquals(r.raw))
+        }
+        art = ArtImage.of(bytes, ArtImage.PNG)
+        assertEquals("image/png", call("GET", "/v1/art?t=$token", token = null).headers["content-type"])
+        assertEquals(405, call("POST", "/v1/art", body = "{}").code)
     }
 
     @Test

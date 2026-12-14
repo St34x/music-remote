@@ -2,6 +2,8 @@
 // Behaviour parity with the community Now Playing plugin; our own code. No SDK, no DOM; time and
 // timers are injected.
 import type { Command, HelperState } from './bridgeClient.ts';
+import { compactMiddle } from './compact.ts';
+import type { Mid } from './compact.ts';
 import type { MenuSettings } from './config.ts';
 import type { Timers } from './controller.ts';
 import type { Gesture } from './gestures.ts';
@@ -16,6 +18,8 @@ export type Screen = {
   menu: string | null;
   clock: string | null;
   volume: string | null;
+  /** Compact screen: the "Artist – Title" line (blank text while the track peek shows the full screen). */
+  mid: Mid | null;
 };
 
 export type UiDeps = {
@@ -286,11 +290,16 @@ export function createUi(deps: UiDeps) {
       const playing = view.kind === 'track' && view.state === 'playing';
       const volume = volumeShown();
       const clockOn = view.kind !== 'connecting' && view.kind !== 'nothing' && !volume;
+      const compact = minimal && view.kind === 'track' ? view : null;
+      const time = compact ? minimalText(compact.pos, compact.dur, blinkOn) : '';
       return {
-        info: minimalShown() && view.kind === 'track' ? minimalText(view.pos, view.dur, blinkOn) : null,
+        info: minimalShown() && view.kind === 'track' ? time : null,
         menu: menuActive() && !minimal ? menuLine(cursor, now < pressedUntil, playing) : null,
         clock: clockOn ? clockText(deps.date()) : null,
         volume: volume && helper ? volumeColumn(helper.vol, helper.volMax, cfg.volumeRows) : null,
+        mid: compact
+          ? compactMiddle({ time, tubeOpen: volume, artist: compact.artist, title: compact.title, show: minimalShown() })
+          : null,
       };
     },
   };

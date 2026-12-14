@@ -44,7 +44,7 @@ There are no direct playback gestures: a tap first shows the menu.
 | menu shown | tap | run the chosen item: previous track, seek -10 s, play/pause, seek +10 s, next track, volume up, volume down, minimize |
 | menu shown longer than 0.6 s | double tap | run the chosen item again (twice, or once more right after a tap; seek: one jump of 2x) |
 | otherwise | double tap | exit (`shutDownPageContainer`, mode 1: the system asks the user) |
-| minimal screen (only `01:23 / 04:56`) | tap | show the volume column (right edge); swipe up / down = volume step; closes after 3 s |
+| minimal screen (`01:23 / 04:56`, "Artist – Title" in the middle, clock) | tap | show the volume column (right edge); swipe up / down = volume step; closes after 3 s |
 | minimal screen | double tap | back to the full screen with the menu |
 
 Taps within 0.7 s of a tap, swipes within 0.25 s and double taps within 1 s of the previous one are
@@ -94,6 +94,7 @@ counts up locally once a second. All intervals and limits are in `src/config.ts`
 | `src/events.ts` | gesture -> tap menu; `shutDownPageContainer(1)` request |
 | `src/ui.ts` | tap menu, minimal screen and volume column: the gesture state machine |
 | `src/menu.ts` | menu line, glyphs, volume column, clock and minimal texts (pure) |
+| `src/compact.ts` | minimal screen middle line "Artist – Title": text width estimate, cut with …, geometry (pure) |
 | `src/pageLayout.ts` | glasses containers and positions per screen (pure) |
 | `src/glassesPage.ts` | create / rebuild / text updates of the glasses page |
 | `src/tokenStore.ts` | token persistence: SDK storage plus `window.localStorage` mirror |

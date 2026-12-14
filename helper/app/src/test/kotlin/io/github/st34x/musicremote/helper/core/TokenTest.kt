@@ -13,8 +13,11 @@ class FakeBackend(var current: BridgeState = BridgeState(rev = 7, state = PlaySt
     val seeks = mutableListOf<Long>()
     var hasSession = true
     var seekOutcome = SeekOutcome.OK
+    var artImage: ArtImage? = null
 
     override fun state(): BridgeState = current
+
+    override fun art(): ArtImage? = artImage
 
     override fun command(cmd: Command): Boolean {
         commands += cmd

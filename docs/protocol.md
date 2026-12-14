@@ -3,7 +3,7 @@
 HTTP/JSON between the glasses plugin (a WebView inside the Even app) and the Music Remote Helper app on the same phone.
 
 - Base URL: `http://127.0.0.1:28901` (loopback only, the helper never listens on another address; port is a constant in the helper, `Config.PORT`).
-- All bodies are UTF-8 JSON. Responses use `Content-Type: application/json; charset=utf-8`; request bodies may be sent as `application/json` or, in simple mode, `text/plain`. Every response carries `Cache-Control: no-store`.
+- All bodies are UTF-8 JSON (the one exception is the image of `GET /v1/art`, helper >= 0.1.6). Responses use `Content-Type: application/json; charset=utf-8`; request bodies may be sent as `application/json` or, in simple mode, `text/plain`. Every response carries `Cache-Control: no-store`.
 - The wire contract is implemented as one pure function (`ApiHandler`) and covered by JVM unit tests plus a real-socket test.
 
 ## Auth
@@ -16,7 +16,7 @@ HTTP/JSON between the glasses plugin (a WebView inside the Even app) and the Mus
 
 A custom header such as `X-Bridge-Token` makes the WebView send a CORS preflight (`OPTIONS`) first, and the Even app may block that. Simple mode carries the token in places that keep the request a CORS "simple request", so no preflight is sent at all. It is the same kind of request (plain GET, no custom headers) the community "Now Playing" plugin uses to reach its loopback helper on the operator's phone.
 
-- `GET` with the token as query parameter `t`: `GET /v1/state?t=<token>` and `GET /v1/state?since=<rev>&t=<token>`.
+- `GET` with the token as query parameter `t`: `GET /v1/state?t=<token>`, `GET /v1/state?since=<rev>&t=<token>` and (helper >= 0.1.6) `GET /v1/art?t=<token>`.
 - `POST /v1/command` with `Content-Type: text/plain` and the JSON body `{"cmd":"next","t":"<token>"}`: field `t` of the JSON body. `text/plain` is a CORS-safelisted type, so this POST is not preflighted either; the body is still JSON. The helper does not look at the request `Content-Type`, so `application/json` with the same body works too (but is preflighted).
 - No other headers are sent.
 
@@ -64,7 +64,7 @@ Access-Control-Max-Age: 600
 `200` with:
 
 ```json
-{"rev":1792400000,"playing":true,"state":"playing","pkg":"com.google.android.apps.youtube.music","title":"Song","artist":"Artist","album":"Album","pos":83000,"dur":215000,"vol":7,"volMax":15}
+{"rev":1792400000,"playing":true,"state":"playing","pkg":"com.google.android.apps.youtube.music","title":"Song","artist":"Artist","album":"Album","pos":83000,"dur":215000,"vol":7,"volMax":15,"artId":"3fa9c2d41b07"}
 ```
 
 | field | type | meaning |
@@ -77,14 +77,25 @@ Access-Control-Max-Age: 600
 | `pos` | number (ms) | Playback position, extrapolated to the moment of the response while playing (clamped to `dur` when `dur > 0`); 0 if unknown |
 | `dur` | number (ms) | Track duration; 0 if unknown |
 | `vol`, `volMax` | number | Volume step and scale of what `volup`/`voldown` move (helper >= 0.1.4): the followed session's own volume when it reports one (`MediaController.getPlaybackInfo`, e.g. a cast device), else the music stream (`AudioManager.STREAM_MUSIC`). The scale is device dependent (15, 25, 30 ...). `0`/`0` = unknown (no-access, or an older helper: the plugin then offers no volume column). A change moves `rev`. |
+| `artId` | string or null | Helper >= 0.1.6. Short opaque id (12 hex characters, a hash of the image bytes) of the followed track's album art, `null` when there is none (or no session, or no access, or a helper that has not found any art yet). Compare for equality only: when it differs from the last one, reload `GET /v1/art`; when it is `null`, show no picture. Art that arrives after the text (same title, new image) changes `artId` and so `rev`. An older helper sends no `artId` field: treat a missing field as `null`. |
 
-`no-access` and `none` keep the full shape with empty strings and zeros, for example `{"rev":1792400001,"playing":false,"state":"no-access","pkg":"","title":"","artist":"","album":"","pos":0,"dur":0,"vol":0,"volMax":0}`. `none` still reports the music stream volume.
+`no-access` and `none` keep the full shape with empty strings and zeros, for example `{"rev":1792400001,"playing":false,"state":"no-access","pkg":"","title":"","artist":"","album":"","pos":0,"dur":0,"vol":0,"volMax":0,"artId":null}`. `none` still reports the music stream volume.
 
 Session choice: the controller whose package is the preferred player (`com.google.android.apps.youtube.music`, constant `Config.PREFERRED_PLAYER_PACKAGE`), else the first session that is playing, else the first session.
 
 #### Cheap polling: `?since=<rev>`
 
 `GET /v1/state?since=1792400000`: if the current `rev` equals `since`, the answer is `304` with an empty body (no JSON to parse). Anything else (different rev, missing, not a number) gives `200` with the full state. Since `pos` is extrapolated per response and `rev` does not move during plain playback, a client that wants a progress bar should keep the last `pos` and the time it arrived and extrapolate locally while `playing`, and re-sync from any `200`.
+
+### `GET /v1/art` (helper >= 0.1.6)
+
+The album art of the followed track, for an `<img src>` in the plugin's phone page: `GET /v1/art?t=<token>` (same token rule as `/v1/state`: header, or the query parameter `t`, which is what an `<img>` can send; extra query parameters such as `&a=<artId>` are ignored, so the plugin may add the `artId` to bust its own image cache). Same CORS and `Cache-Control: no-store` headers as every other response.
+
+- `200` with `Content-Type: image/jpeg` (or `image/png` when the picture really has transparency) and the image as the body. At most 512 px on the long side and never more than 512 KB (524288 bytes); the helper downsizes (JPEG quality 85 first, then smaller steps) and answers `404` instead if nothing fits.
+- `404 {"ok":false,"error":"no-art"}` when the followed track has no art (no session, no access, or the player offers none).
+- `401` without a valid token (the check runs first, as everywhere); `405` for other methods than `GET` (and `OPTIONS`).
+
+Source: the followed media session's own `MediaMetadata` bitmaps in this order: `METADATA_KEY_ALBUM_ART`, `METADATA_KEY_ART`, `METADATA_KEY_DISPLAY_ICON`. Only if none is present, a `content://` URI of the matching `*_URI` keys is opened through `ContentResolver` when that works without any extra permission (otherwise skipped). `http(s)://` and `file://` URIs are never fetched: the helper does not go to the internet. The image is kept in memory for the current track only, recomputed when the track or its art source changes (the source key, or for a bitmap its size; a player that replaces the picture with a same-size one while title, artist, album and duration stay the same is not noticed), and never written to disk. The image served always belongs to the `artId` of the latest `/v1/state`, unless the track changed in between: read `/v1/state` again when in doubt.
 
 ### `POST /v1/command`
 
@@ -108,7 +119,7 @@ Plugin (0.1.3) use: every command comes from the tap menu (`prev`, `seek` by -10
 | code | when |
 |---|---|
 | 401 | token missing or wrong |
-| 404 | unknown path (after the token check) `{"ok":false,"error":"not-found"}` |
+| 404 | unknown path (after the token check) `{"ok":false,"error":"not-found"}`; `GET /v1/art` without art `{"ok":false,"error":"no-art"}` |
 | 405 | wrong method for a known path, `Allow` header set `{"ok":false,"error":"method-not-allowed"}` |
 | 500 | internal error `{"ok":false,"error":"internal"}` |
 

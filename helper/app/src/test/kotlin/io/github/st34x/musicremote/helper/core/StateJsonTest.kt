@@ -11,20 +11,28 @@ class StateJsonTest {
         val s =
             BridgeState(
                 rev = 42, state = PlayState.PLAYING, pkg = "com.example.player", title = "T", artist = "A",
-                album = "B", pos = 1500, dur = 200000, vol = 7, volMax = 15,
+                album = "B", pos = 1500, dur = 200000, vol = 7, volMax = 15, artId = "0123456789ab",
             )
         assertEquals(
             "{\"rev\":42,\"playing\":true,\"state\":\"playing\",\"pkg\":\"com.example.player\"," +
-                "\"title\":\"T\",\"artist\":\"A\",\"album\":\"B\",\"pos\":1500,\"dur\":200000,\"vol\":7,\"volMax\":15}",
+                "\"title\":\"T\",\"artist\":\"A\",\"album\":\"B\",\"pos\":1500,\"dur\":200000,\"vol\":7,\"volMax\":15," +
+                "\"artId\":\"0123456789ab\"}",
             s.toJson(),
         )
+    }
+
+    @Test
+    fun artIdIsNullWhenThereIsNoArt() {
+        val json = BridgeState(1, PlayState.PLAYING).toJson()
+        assertTrue(json, json.endsWith(",\"volMax\":0,\"artId\":null}"))
+        assertEquals(null, Json.parseFlatObject(json)!!["artId"])
     }
 
     @Test
     fun parsesBackWithExpectedTypes() {
         val m = Json.parseFlatObject(BridgeState(5, PlayState.PAUSED, "p", "t", "a", "b", 10, 20, 3, 25).toJson())!!
         assertEquals(
-            setOf("rev", "playing", "state", "pkg", "title", "artist", "album", "pos", "dur", "vol", "volMax"),
+            setOf("rev", "playing", "state", "pkg", "title", "artist", "album", "pos", "dur", "vol", "volMax", "artId"),
             m.keys,
         )
         assertEquals(5.0, m["rev"])

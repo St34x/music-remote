@@ -9,8 +9,12 @@ Music Remote is an independent open-source project. It is not affiliated with, e
 sponsored by Even Realities or Google. "Even Realities", "G2", "R1" and "YouTube Music" are
 trademarks of their respective owners and are named here only to describe compatibility.
 
-**Status: early prototype, plugin 0.1.3, helper 0.1.4.** Both parts build and pass their
+**Status: early prototype, plugin 0.1.4, helper 0.1.6.** Both parts build and pass their
 unit tests; testing on real glasses and phones has just started. Expect rough edges.
+
+**Helper download (debug-signed APK, latest build):**
+https://st34x.github.io/music-remote/helper/music-remote-helper.apk (checksum:
+`music-remote-helper.apk.sha256` next to it; page: https://st34x.github.io/music-remote/helper/).
 
 What plugin 0.1.3 / helper 0.1.4 changed: all control goes through a tap menu at the bottom of the
 glasses screen, the same controls, order, gestures and timings as the community "Now Playing"
@@ -91,8 +95,10 @@ Glasses screen and gestures:
 You need an Android phone (Android 13 or newer) with the official Even app paired to your G2
 glasses.
 
-1. **Helper app.** There is no prebuilt release yet: build the APK (see Build below) and install
-   it on the phone. Then follow [`helper/README.md`](helper/README.md#install-on-the-phone):
+1. **Helper app.** Download the APK from
+   **https://st34x.github.io/music-remote/helper/music-remote-helper.apk** (a debug-signed build
+   of this repository; compare it with the published `.sha256`), or build it yourself (see Build
+   below), and install it on the phone. Then follow [`helper/README.md`](helper/README.md#install-on-the-phone):
    allow restricted settings (needed for sideloaded apps on Android 13+), grant notification
    access, set battery use to Unrestricted, switch **Server on** and copy the pairing token.
 2. **Glasses plugin.** In the Even app open Prototype mode and scan a QR code of, or enter,

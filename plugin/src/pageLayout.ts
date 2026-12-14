@@ -2,7 +2,20 @@
 // plan (rebuild when the set changes, else only changed texts). Positions and sizes follow the
 // community Now Playing plugin. Pure: no SDK, no DOM.
 
-export type PageModel = { info: string; menu: string | null; clock: string | null; volume: string | null };
+import type { Mid } from './compact.ts';
+
+export type PageModel = {
+  info: string;
+  menu: string | null;
+  clock: string | null;
+  volume: string | null;
+  /** Compact screen only: the "Artist – Title" line between the time and the clock. */
+  mid?: Mid | null;
+};
+
+/** Middle line of the compact screen: same row as the time (info padding 6) and the clock. */
+export const MID_Y = 6;
+export const MID_H = 48;
 
 export type ContainerSpec = {
   containerID: number;
@@ -50,6 +63,7 @@ function box(
 export function containersFor(m: PageModel): ContainerSpec[] {
   const out = [box(1, 'mrTrack', [0, 0, 533, 200], m.info, { padding: 6 })];
   if (m.clock !== null) out.push(box(5, 'mrClock', [504, 4, 70, 48], m.clock));
+  if (m.mid) out.push(box(6, 'mrMid', [m.mid.x, MID_Y, m.mid.w, MID_H], m.mid.text));
   if (m.menu !== null) {
     out.push(box(2, 'mrMenuBox', [6, 155, 489, 42], BLANK, { border: 1, radius: 5 }));
     out.push(box(3, 'mrMenuRow', [6, 158, 489, 54], m.menu, { padding: 3 }));
@@ -65,7 +79,8 @@ export function containersFor(m: PageModel): ContainerSpec[] {
 
 /** Which optional parts are on the page; a change means a rebuild. */
 export function layoutKey(m: PageModel): string {
-  return [m.menu !== null, m.clock !== null, m.volume !== null].map(Number).join('');
+  const parts = [m.menu !== null, m.clock !== null, m.volume !== null].map(Number).join('');
+  return m.mid ? `${parts}:${m.mid.x}:${m.mid.w}` : parts; // the middle's geometry is part of the layout
 }
 
 /** Containers whose text differs from what is on the glasses (same layout). */

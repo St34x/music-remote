@@ -24,6 +24,8 @@ data class BridgeState(
     /** Volume step the volup/voldown commands move, on the phone's own scale; 0 with [volMax] 0 = unknown. */
     val vol: Int = 0,
     val volMax: Int = 0,
+    /** Short opaque id of the current track's art (`GET /v1/art`), null when there is none. */
+    val artId: String? = null,
 ) {
     val playing: Boolean get() = state == PlayState.PLAYING
 
@@ -38,7 +40,8 @@ data class BridgeState(
             ",\"pos\":$pos" +
             ",\"dur\":$dur" +
             ",\"vol\":$vol" +
-            ",\"volMax\":$volMax}"
+            ",\"volMax\":$volMax" +
+            ",\"artId\":${if (artId == null) "null" else Json.quote(artId)}}"
 }
 
 enum class Command(val wire: String) {
@@ -85,6 +88,9 @@ interface BridgeBackend {
 
     /** Moves playback by [byMs] (signed) from where it is now, clamped to the track. */
     fun seekBy(byMs: Long): SeekOutcome
+
+    /** The current track's album art (at most [ArtImage.MAX_BYTES]), or null when there is none. */
+    fun art(): ArtImage? = null
 }
 
 data class ApiRequest(
@@ -99,6 +105,9 @@ data class ApiResponse(
     val status: Int,
     val body: String,
     val headers: Map<String, String>,
+    /** Binary payload (album art); when set it replaces [body] on the wire and [contentType] is its type. */
+    val bytes: ByteArray? = null,
+    val contentType: String = ApiHandler.CONTENT_TYPE,
 )
 
 /** The whole HTTP contract (docs/protocol.md) as a pure function, so it is unit-testable without a socket. */
@@ -125,6 +134,7 @@ class ApiHandler(
         return when (path) {
             STATE_PATH -> if (method == "GET") state(req) else methodNotAllowed("GET")
             COMMAND_PATH -> if (method == "POST") command(req) else methodNotAllowed("POST")
+            ART_PATH -> if (method == "GET") art() else methodNotAllowed("GET")
             else -> error(404, "not-found")
         }
     }
@@ -158,6 +168,13 @@ class ApiHandler(
         val since = req.query["since"]?.trim()?.toLongOrNull()
         if (since != null && since == st.rev) return respond(304, "")
         return respond(200, st.toJson())
+    }
+
+    /** 200 with the image bytes, or 404 `no-art`. Never more than [ArtImage.MAX_BYTES] (checked again here). */
+    private fun art(): ApiResponse {
+        val img = backend.art()
+        if (img == null || img.bytes.isEmpty() || img.bytes.size > ArtImage.MAX_BYTES) return error(404, "no-art")
+        return ApiResponse(200, "", COMMON_HEADERS, img.bytes, img.mime)
     }
 
     private fun command(req: ApiRequest): ApiResponse {
@@ -221,6 +238,7 @@ class ApiHandler(
         const val HEALTH_PATH = "/v1/health"
         const val STATE_PATH = "/v1/state"
         const val COMMAND_PATH = "/v1/command"
+        const val ART_PATH = "/v1/art"
         const val SEEK_CMD = "seek"
         const val TOKEN_HEADER = "X-Bridge-Token"
         const val TOKEN_PARAM = "t"

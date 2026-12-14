@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   function redraw(): void {
     if (!glasses || !ctl) return;
     const s = ui.screen();
-    void glasses.show({ info: s.info ?? ctl.text, menu: s.menu, clock: s.clock, volume: s.volume });
+    void glasses.show({ info: s.info ?? ctl.text, menu: s.menu, clock: s.clock, volume: s.volume, mid: s.mid });
   }
   ctl = createController({
     client,
