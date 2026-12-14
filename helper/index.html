@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Remote Helper download</title>
+<style>
+body { font-family: sans-serif; max-width: 42em; margin: 2em auto; padding: 0 1em; line-height: 1.5; }
+code { word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Music Remote Helper</h1>
+<p>Android companion app for the Music Remote glasses plugin. It reads what your phone is playing
+and passes it to the plugin on the same phone. Version 0.1.6 (versionCode 7),
+2675642 bytes. Android 13 or newer.</p>
+<p><a href="music-remote-helper.apk">Download music-remote-helper.apk</a>
+(<a href="music-remote-helper.apk.sha256">sha256 file</a>)</p>
+<p>SHA-256 of the APK:<br><code>9d163006603409de29331cadf779ab52c6cab7afd3d64d0a16a8c05ff6a97d2e</code></p>
+<p>This is a debug-signed build of the open-source repository. Signing certificate (CN=Android Debug)
+SHA-256:<br><code>a4aa9ab652da0406d81212c80d98094061096fff093a506b2398040ed3292c4d</code></p>
+<h2>Install</h2>
+<ol>
+<li>Open the downloaded APK and install it (allow installs from this source when Android asks).</li>
+<li>Settings, Apps, Music Remote Helper, three-dot menu, <b>Allow restricted settings</b>. If the entry is not there yet, do the next step once first, then come back.</li>
+<li>Settings, Notifications (or Apps, Special access), <b>Notification access</b>: switch on Music Remote Helper.</li>
+<li>App info, Battery: set <b>Unrestricted</b>.</li>
+<li>Open the app, switch <b>Server on</b>, tap <b>Copy</b> to copy the pairing token, and paste it once into the plugin's phone page in the Even app.</li>
+</ol>
+<p>The helper listens on 127.0.0.1 only and sends nothing off the phone. Source, privacy policy and
+terms: the Music Remote repository on GitHub (St34x/music-remote, file docs/privacy.md).</p>
+</body>
+</html>
