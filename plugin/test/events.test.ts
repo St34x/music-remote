@@ -70,6 +70,18 @@ describe('event handling', () => {
     assert.deepEqual(f.gestures, []);
   });
 
+  it('foreground enter also asks for the glasses page to be rebuilt; gestures do not', () => {
+    const f = fakes();
+    let rebuilds = 0;
+    f.deps.onForeground = () => {
+      rebuilds += 1;
+    };
+    handleEvent(f.deps, ev('sysEvent', { eventType: 4, eventSource: 1 }));
+    assert.equal(rebuilds, 1);
+    handleEvent(f.deps, ev('sysEvent', { eventType: 0, eventSource: 1 }));
+    assert.equal(rebuilds, 1);
+  });
+
   it('host events the SDK cannot type reach the menu only as "other" (never a click), and are logged', () => {
     const f = fakes();
     handleEvent(f.deps, ev('sysEvent', {}));

@@ -79,10 +79,10 @@ describe('controller', () => {
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: (t) => texts.push(t), timers: ft.timers });
     ctl.start();
     await ft.advance(0);
-    assert.equal(texts.at(-1), '> Music\nT\nA\n00:10 / 01:00');
+    assert.equal(texts.at(-1), '> Music Remote\nT\nA\n00:10 / 01:00');
     await ft.advance(3000);
     assert.deepEqual(client.calls, [undefined, 3, 3, 3]);
-    assert.equal(texts.at(-1), '> Music\nT\nA\n00:13 / 01:00');
+    assert.equal(texts.at(-1), '> Music Remote\nT\nA\n00:13 / 01:00');
     ctl.stop();
   });
 
@@ -93,7 +93,7 @@ describe('controller', () => {
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
     ctl.start();
     await ft.advance(0);
-    assert.equal(ctl.text, 'Music\nStart Music Remote Helper on your\nphone');
+    assert.equal(ctl.text, 'Music Remote\nInstall and start Music Remote\nHelper (Android) on this phone');
     assert.ok(ctl.text.trim().length > 0, 'glasses are never blank while the helper is missing');
     await ft.advance(4900);
     assert.equal(client.calls.length, 1);
@@ -115,7 +115,7 @@ describe('controller', () => {
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: (t) => texts.push(t), timers: ft.timers });
     ctl.start();
     await ft.advance(15000);
-    assert.deepEqual(texts.slice(1, 5), ['Music\nBlocked by app', 'Music\nWrong token', 'Music\nHelper error', '> Music\nT\nA\n00:10 / 01:00']);
+    assert.deepEqual(texts.slice(1, 5), ['Music Remote\nBlocked by app', 'Music Remote\nWrong token', 'Music Remote\nHelper error', '> Music Remote\nT\nA\n00:10 / 01:00']);
     ctl.stop();
   });
 
@@ -129,14 +129,53 @@ describe('controller', () => {
     assert.deepEqual(links, ['blocked', 'helper-down']);
   });
 
-  it('no token: shows the pairing text and does not call the helper', async () => {
+  it('no token, helper answers /v1/health: asks to paste the token; never calls the authenticated API', async () => {
     const ft = fakeTimers();
     const client = scripted([{ kind: 'unchanged' }]);
-    const ctl = createController({ client, settings: defaultSettings, hasToken: () => false, onText: () => {}, timers: ft.timers });
+    const links: string[] = [];
+    const ctl = createController({ client, settings: defaultSettings, hasToken: () => false, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
     ctl.start();
     await ft.advance(6000);
-    assert.equal(ctl.text, 'Music\nPair: enter token on phone');
+    assert.equal(ctl.text, 'Music Remote\nOpen Music Remote on your phone\nand paste the helper token');
+    assert.deepEqual(links, ['unpaired']);
     assert.equal(client.calls.length, 0);
+    ctl.stop();
+  });
+
+  it('no token, helper not reachable: asks to install and start the helper, then recovers once it runs', async () => {
+    const ft = fakeTimers();
+    const client = scripted([{ kind: 'unchanged' }]);
+    let up = false;
+    let probes = 0;
+    client.health = async () => {
+      probes += 1;
+      return up;
+    };
+    const links: string[] = [];
+    const ctl = createController({ client, settings: defaultSettings, hasToken: () => false, onText: () => {}, onLink: (l) => links.push(l), timers: ft.timers });
+    ctl.start();
+    await ft.advance(0);
+    assert.equal(ctl.text, 'Music Remote\nInstall and start Music Remote\nHelper (Android) on this phone');
+    assert.ok(ctl.text.trim().length > 0);
+    up = true;
+    await ft.advance(defaultSettings.unreachableIntervalMs);
+    assert.equal(ctl.text, 'Music Remote\nOpen Music Remote on your phone\nand paste the helper token');
+    assert.deepEqual(links, ['helper-down', 'unpaired']);
+    assert.ok(probes >= 2);
+    assert.equal(client.calls.length, 0);
+    ctl.stop();
+  });
+
+  it('no token and a health probe that throws counts as helper not reachable', async () => {
+    const ft = fakeTimers();
+    const client = scripted([{ kind: 'unchanged' }]);
+    client.health = async () => {
+      throw new Error('boom');
+    };
+    const ctl = createController({ client, settings: defaultSettings, hasToken: () => false, onText: () => {}, timers: ft.timers });
+    ctl.start();
+    await ft.advance(0);
+    assert.match(ctl.text, /Install and start/);
     ctl.stop();
   });
 });
@@ -156,9 +195,9 @@ describe('controller against the mock helper', () => {
     const ft = fakeTimers();
     const ctl = createController({ client, settings: defaultSettings, hasToken: () => true, onText: (t) => texts.push(t), timers: ft.timers });
     await ctl.pollNow();
-    assert.match(ctl.text, /^> Music\nMock Track One\n/);
+    assert.match(ctl.text, /^> Music Remote\nMock Track One\n/);
     await ctl.command('toggle');
-    assert.match(ctl.text, /^\|\| Music\nMock Track One\n/);
+    assert.match(ctl.text, /^\|\| Music Remote\nMock Track One\n/);
     await ctl.command('next');
     assert.match(ctl.text, /\nA Much Longer Mock Track Title.*\.\.\.\nAnother Test Artist\n/);
     ctl.stop();

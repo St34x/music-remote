@@ -8,6 +8,8 @@ import type { Gesture } from './gestures.ts';
 export type EventDeps = {
   ui: { onGesture(g: Gesture, input: string): void };
   ctl: { pollNow(): Promise<void> };
+  /** The app returned to the foreground: rebuild the glasses page (it may be gone or half-built). */
+  onForeground?: () => void;
   log: (text: string) => void;
 };
 
@@ -18,7 +20,10 @@ export type ExitBridge = { shutDownPageContainer(exitMode?: number): Promise<boo
  * all control goes through the tap menu, as in the community Now Playing plugin.
  */
 export function handleEvent(deps: EventDeps, ev: EvenHubEvent): void {
-  if (ev.sysEvent?.eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) void deps.ctl.pollNow();
+  if (ev.sysEvent?.eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+    deps.onForeground?.();
+    void deps.ctl.pollNow();
+  }
   const input = readInput(ev);
   if (!input) return;
   deps.log(`${input.gesture} from ${input.source} (${input.raw})`);

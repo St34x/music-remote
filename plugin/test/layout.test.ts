@@ -10,18 +10,18 @@ const CONTAINER_LIMIT = 999;
 describe('layout', () => {
   it('track view: symbol + Music, title, artist, mm:ss / mm:ss', () => {
     const v: View = { kind: 'track', state: 'playing', title: 'Song', artist: 'Band', pos: 83000, dur: 296000 };
-    assert.equal(renderText(v, limits), '> Music\nSong\nBand\n01:23 / 04:56');
+    assert.equal(renderText(v, limits), '> Music Remote\nSong\nBand\n01:23 / 04:56');
     const p = renderText({ ...v, state: 'paused' }, limits);
-    assert.ok(p.startsWith(`${STATE_SYMBOL.paused} Music\n`));
+    assert.ok(p.startsWith(`${STATE_SYMBOL.paused} Music Remote\n`));
   });
 
   it('every error state is shown as text, never blank', () => {
     const cases: [View, string][] = [
-      [{ kind: 'helper-down' }, 'Start Music Remote Helper on your phone'],
+      [{ kind: 'helper-down' }, 'Install and start Music Remote Helper (Android) on this phone'],
       [{ kind: 'blocked' }, 'Blocked by app'],
       [{ kind: 'helper-error' }, 'Helper error'],
       [{ kind: 'wrong-token' }, 'Wrong token'],
-      [{ kind: 'unpaired' }, 'Pair: enter token on phone'],
+      [{ kind: 'unpaired' }, 'Open Music Remote on your phone and paste the helper token'],
       [{ kind: 'no-access' }, 'Allow notification access in helper'],
       [{ kind: 'nothing' }, 'Nothing playing'],
       [{ kind: 'connecting' }, MESSAGES.connecting],
@@ -29,13 +29,13 @@ describe('layout', () => {
     for (const [view, msg] of cases) {
       const text = renderText(view, limits);
       const [head, ...rest] = text.split('\n');
-      assert.equal(head, 'Music');
+      assert.equal(head, 'Music Remote');
       assert.equal(rest.join(' '), msg, 'message is complete, only wrapped');
       for (const l of rest) assert.ok(Array.from(l).length <= limits.maxLineChars);
       assert.ok(text.trim().length > 0);
     }
     const narrow = renderText({ kind: 'no-access' }, { ...limits, maxLineChars: 20 });
-    assert.equal(narrow, 'Music\nAllow notification\naccess in helper');
+    assert.equal(narrow, 'Music Remote\nAllow notification\naccess in helper');
   });
 
   it('long title is truncated with ... to the line limit', () => {

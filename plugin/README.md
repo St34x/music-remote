@@ -8,26 +8,47 @@ Status: spike. Tested against the mock helper (`tools/mock-helper.mjs`), not yet
 
 ## What it does
 
-Glasses: the track text (top left), a clock (top right), and an off-screen container that captures
+Glasses: the track text (top left), a clock (top right), and a blank full-screen container that captures
 input. All playback control goes through a tap menu at the bottom, copied in behaviour from the
-community "Now Playing" plugin (our own code, none of theirs). The page is created once; when the set of parts changes (menu,
-volume column) it is rebuilt (`rebuildPageContainer`, at most one rebuild per 400 ms), otherwise
-only changed texts are sent (`textContainerUpgrade`).
+community "Now Playing" plugin (our own code, none of theirs). The page is created once (the call has a timeout and is retried, never given up; a foreground-enter event rebuilds it); when the set of parts changes (menu,
+volume column, album cover) it is rebuilt (`rebuildPageContainer`, at most one rebuild per 400 ms), otherwise
+only changed texts are sent (`textContainerUpgrade`). Every container lies inside the 576 x 288 display.
 
 ```
-> Music            (> playing, || paused, [] stopped)                 09:05
-<title, cut with ... to fit one line>
-<artist>
-01:23 / 04:56
+┌──────────┐ > Music Remote     (> playing, || paused, [] stopped)        09:05
+│  album   │ <title, cut with … to fit next to the cover>
+│  cover   │ <artist>
+│ 144x144  │ 01:23 / 04:56
+└──────────┘
  ┌──────────────────────────────────────────────┐
  │  |◁　◁◁　■　▷▷　▷|　　vol: △  ▽　　─        │   (menu after a tap; filled = chosen)
  └──────────────────────────────────────────────┘
 ```
 
-When something is wrong the screen says so instead of going blank: `Start Music Remote Helper on your
-phone` (even the plain health check fails), `Blocked by app` (health answers, the token call does
+Album cover (plugin 0.1.7, helper >= 0.1.6): on the track screen (with or without the menu) the
+cover sits at the top left as a 144 x 144 image container at (6, 6), the largest height an SDK 0.0.16
+image container allows (20..288 wide, 20..144 high), ending above the menu frame (y 155); the track
+text moves right of it (container x 156, lines cut with … to the narrower width). The minimal screen
+and the status texts have no cover and look as before. The plugin fetches `GET /v1/art` once per
+`artId` (the phone page's reload rule), decodes it in the WebView (`<img>` + canvas), and converts
+it with pure functions (`src/coverArt.ts`): grey (Rec. 601 luma, transparent = black = off),
+centred square crop, area-average resize, auto levels (1 % clipped at each end), Floyd-Steinberg
+dither to the display's 16 grey levels, then an 8-bit greyscale PNG whose values sit exactly on the
+16 levels (0, 17, ..., 255), so the host's 4-bit conversion changes nothing. It goes out with
+`updateImageRawData` only when the `artId` changes, and after each create or rebuild of a page that
+has the image container (a new page starts with an empty image; the menu opening and closing are
+rebuilds). No art (`artId` null, a 404, a helper older than 0.1.6, a load error): no image container
+at all, the page is exactly as without the feature. While the next cover loads the previous one
+stays, so a track change from art to art needs one image send and no rebuild; art to no art (or
+back) is one rebuild. Settings: `glassesArt` in `src/config.ts` (on/off, side, levels, dither
+`floyd-steinberg` | `ordered` | `none`, clip share, format `png` | `gray8`, send timeout). Each send
+is logged with its result and duration (phone Diagnostics events and the WebView console).
+
+When something is wrong the screen says so instead of going blank: `Install and start Music Remote Helper (Android) on this
+phone` (even the plain health check fails, with or without a token), `Blocked by app` (health answers, the token call does
 not), `Wrong token`
-(401), `Helper error` (other HTTP status), `Pair: enter token on phone`, `Allow notification access
+(401), `Helper error` (other HTTP status), `Open Music Remote on your phone and paste the helper token` (helper answers, no token saved yet; without a token
+only the token-free `/v1/health` is contacted), `Allow notification access
 in helper`, `Nothing playing` (and `Connecting to helper` before the first answer).
 
 Transport: simple mode only (`../docs/protocol.md`, "Simple mode"): the token goes as `?t=` on GETs
@@ -42,10 +63,9 @@ There are no direct playback gestures: a tap first shows the menu.
 | track screen, menu hidden | tap | show the menu, play/pause chosen; it hides after 5 s without input |
 | menu shown | swipe down / up | choose the next / previous item (stops at the ends) |
 | menu shown | tap | run the chosen item: previous track, seek -10 s, play/pause, seek +10 s, next track, volume up, volume down, minimize |
-| menu shown longer than 0.6 s | double tap | run the chosen item again (twice, or once more right after a tap; seek: one jump of 2x) |
-| otherwise | double tap | exit (`shutDownPageContainer`, mode 1: the system asks the user) |
-| minimal screen (`01:23 / 04:56`, "Artist – Title" in the middle, clock) | tap | show the volume column (right edge); swipe up / down = volume step; closes after 3 s |
-| minimal screen | double tap | back to the full screen with the menu |
+| any screen | double tap | exit (`shutDownPageContainer`, mode 1: the system asks the user); never repeats an item |
+| minimal screen (`01:23 / 04:56`, "Artist – Title" in the middle, clock) | tap | back to the full screen with the menu on play/pause |
+| minimal screen | swipe up / down | show the volume column (right edge); with it open, swipe up / down = volume step; closes after 3 s |
 
 Taps within 0.7 s of a tap, swipes within 0.25 s and double taps within 1 s of the previous one are
 ignored. After 10 s without input on the track screen the glasses switch to the minimal screen by
@@ -119,7 +139,11 @@ counts up locally once a second. All intervals and limits are in `src/config.ts`
 | `src/menu.ts` | menu line, glyphs, volume column, clock and minimal texts (pure) |
 | `src/compact.ts` | minimal screen middle line "Artist – Title": text width estimate, cut with …, geometry (pure) |
 | `src/pageLayout.ts` | glasses containers and positions per screen (pure) |
-| `src/glassesPage.ts` | create / rebuild / text updates of the glasses page |
+| `src/glassesPage.ts` | create / rebuild / text updates of the glasses page, album cover sends |
+| `src/glassesArt.ts` | glasses album cover: follows `artId`, loads and converts once per id (no DOM) |
+| `src/coverArt.ts` | cover conversion: grey, crop, resize, auto levels, dither (pure) |
+| `src/png.ts` | 8-bit greyscale PNG writer (pure) |
+| `src/artFetch.ts` | fetch the helper's art and decode it to RGBA (WebView `<img>` + canvas) |
 | `src/tokenStore.ts` | token persistence: SDK storage plus `window.localStorage` mirror |
 | `scripts/check-dist.mjs` | fails the build on any URL outside the app.json whitelist (one exact browser link allowed) |
 | `src/phonePage.ts` | phone page shell: routes, shared state from the controller, glue |

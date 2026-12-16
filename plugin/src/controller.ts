@@ -53,7 +53,7 @@ export function deriveView(link: Link, s: HelperState | null, elapsedMs: number)
 export function createController(deps: ControllerDeps) {
   const t = deps.timers ?? realTimers;
   const { client, settings } = deps;
-  let link: Link = deps.hasToken() ? 'connecting' : 'unpaired';
+  let link: Link = 'connecting';
   let state: HelperState | null = null;
   let fetchedAt = 0;
   let lastText = '';
@@ -94,7 +94,9 @@ export function createController(deps: ControllerDeps) {
     inFlight = true;
     try {
       if (!deps.hasToken()) {
-        setLink('unpaired');
+        // First run: /v1/health needs no token, so it tells "helper not installed or not running"
+        // (no answer) from "helper is up, token still to be pasted" (answer).
+        setLink((await client.health().catch(() => false)) ? 'unpaired' : 'helper-down');
         return;
       }
       const r = await client.state(state?.rev);
@@ -144,7 +146,7 @@ export function createController(deps: ControllerDeps) {
     /** Token changed: forget the old state and poll at once. */
     resetAndPoll(): Promise<void> {
       state = null;
-      setLink(deps.hasToken() ? 'connecting' : 'unpaired');
+      setLink('connecting');
       render();
       return poll();
     },

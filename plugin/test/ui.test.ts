@@ -220,43 +220,40 @@ describe('tap menu: double tap', () => {
     assert.deepEqual(s.sent, []);
   });
 
-  it('on a menu shown longer than 600 ms it repeats the item twice, 250 ms apart', async () => {
+  it('on an open menu a double tap exits and runs no menu item', async () => {
     const s = setup();
     await tap(s);
     s.ui.onGesture('swipe-down');
     await s.c.advance(cfg.swipeThrottleMs);
-    s.ui.onGesture('swipe-down');
-    await s.c.advance(cfg.revealGuardMs);
+    await s.c.advance(1000);
     s.ui.onGesture('double-click', 'double-click/ring sys:3');
-    await s.c.advance(0);
-    assert.deepEqual(s.cmds(), ['next']);
-    await s.c.advance(cfg.repeatGapMs);
-    assert.deepEqual(s.sent, [
-      ['next', 'menu next x2 <- double-click/ring sys:3'],
-      ['next', 'menu next x2 <- double-click/ring sys:3'],
-    ]);
-    assert.equal(s.exits(), 0);
+    await s.c.advance(1000);
+    assert.equal(s.exits(), 1);
+    assert.deepEqual(s.sent, []);
+    assert.deepEqual(s.seeks, []);
   });
 
-  it('right after a single tap ran the item, a double tap runs it once more', async () => {
+  it('on the plain track screen (menu hidden) a double tap exits', async () => {
     const s = setup();
-    await tap(s);
-    await s.c.advance(cfg.revealGuardMs);
-    s.ui.onGesture('click');
-    await s.c.advance(300);
     s.ui.onGesture('double-click');
-    await s.c.advance(cfg.repeatGapMs * 2);
-    assert.deepEqual(s.cmds(), ['toggle', 'toggle']);
+    assert.equal(s.exits(), 1);
+    assert.deepEqual(s.sent, []);
   });
 
-  it('a double-tap repeat of a seek item is one seek of twice the step', async () => {
+  it('on a status screen with no track a double tap still exits', () => {
     const s = setup();
-    await tap(s);
-    s.ui.onGesture('swipe-down');
-    await s.c.advance(cfg.revealGuardMs);
+    s.ui.onView({ kind: 'helper-down' }, null);
     s.ui.onGesture('double-click');
-    await s.c.advance(0);
-    assert.deepEqual(s.seeks.map(([ms]) => ms), [20000]);
+    assert.equal(s.exits(), 1);
+  });
+
+  it('in minimal mode a double tap exits (it no longer wakes the menu)', async () => {
+    const s = setup();
+    await toMinimal(s);
+    s.ui.onGesture('double-click');
+    assert.equal(s.exits(), 1);
+    assert.equal(s.ui.screen().menu, null);
+    assert.equal(s.ui.screen().info, '00:10 / 03:20');
   });
 
   it('a second double tap within 1 s is ignored', async () => {
@@ -265,19 +262,22 @@ describe('tap menu: double tap', () => {
     await s.c.advance(cfg.doubleTapLockMs - 1);
     s.ui.onGesture('double-click');
     assert.equal(s.exits(), 1);
+    await s.c.advance(1);
+    s.ui.onGesture('double-click');
+    assert.equal(s.exits(), 2);
   });
 });
 
-describe('minimal mode and volume', () => {
-  async function toMinimal(s: ReturnType<typeof setup>) {
-    await tap(s);
-    for (let i = HOME_INDEX; i < MENU_ITEMS.length - 1; i++) {
-      s.ui.onGesture('swipe-down');
-      await s.c.advance(cfg.swipeThrottleMs);
-    }
-    await tap(s);
+async function toMinimal(s: ReturnType<typeof setup>) {
+  await tap(s);
+  for (let i = HOME_INDEX; i < MENU_ITEMS.length - 1; i++) {
+    s.ui.onGesture('swipe-down');
+    await s.c.advance(cfg.swipeThrottleMs);
   }
+  await tap(s);
+}
 
+describe('minimal mode and volume', () => {
   it('minimize hides the menu and shows only the play time; the clock stays', async () => {
     const s = setup();
     await toMinimal(s);
@@ -298,15 +298,18 @@ describe('minimal mode and volume', () => {
     assert.deepEqual(new Set([a, b]), new Set(['● LIVE', '○ LIVE']));
   });
 
-  it('in minimal a tap opens the volume column, swipes step the volume, 3 s idle closes it', async () => {
+  it('in minimal a swipe opens the volume column, further swipes step the volume, 3 s idle closes it', async () => {
     const s = setup();
     await toMinimal(s);
     const polls0 = s.polls();
-    await tap(s);
+    s.ui.onGesture('swipe-up');
+    await s.c.advance(0);
     let sc = s.ui.screen();
     assert.equal(sc.volume, volumeColumn(6, 15, 9));
     assert.equal(sc.clock, null, 'the clock gives way to the volume column');
     assert.equal(s.polls(), polls0 + 1);
+    assert.deepEqual(s.sent, [], 'the opening swipe only shows the column');
+    await s.c.advance(cfg.swipeThrottleMs);
     s.ui.onGesture('swipe-up', 'swipe-up/ring sys:1');
     await s.c.advance(0);
     assert.deepEqual(s.sent, [['volup', 'volume volup <- swipe-up/ring sys:1']]);
@@ -326,41 +329,45 @@ describe('minimal mode and volume', () => {
   it('a failed volume step is not re-polled', async () => {
     const s = setup({ sendOk: false });
     await toMinimal(s);
-    await tap(s);
+    s.ui.onGesture('swipe-up');
+    await s.c.advance(cfg.swipeThrottleMs);
     const p = s.polls();
     s.ui.onGesture('swipe-up');
     await s.c.advance(cfg.volumeRepollMs);
     assert.equal(s.polls(), p);
   });
 
-  it('without volume from the helper (older helper) the tap opens nothing', async () => {
+  it('without volume from the helper (older helper) a swipe opens nothing', async () => {
     const s = setup();
     s.ui.onView(track(), { ...helper, vol: 0, volMax: 0 });
     await toMinimal(s);
-    await tap(s);
+    s.ui.onGesture('swipe-up');
     assert.equal(s.ui.screen().volume, null);
     assert.ok(s.logs.includes('volume control not offered'));
   });
 
-  it('in minimal, swipes with the column closed do nothing', async () => {
+  it('a single tap wakes minimal mode: full screen with the menu on play/pause', async () => {
     const s = setup();
     await toMinimal(s);
-    s.ui.onGesture('swipe-up');
-    s.ui.onGesture('swipe-down');
-    await s.c.advance(0);
-    assert.deepEqual(s.sent, []);
-  });
-
-  it('a double tap leaves minimal and shows the menu on play/pause', async () => {
-    const s = setup();
-    await toMinimal(s);
-    await tap(s);
-    s.ui.onGesture('double-click');
+    await s.c.advance(cfg.tapLockMs);
+    s.ui.onGesture('click');
     const sc = s.ui.screen();
     assert.equal(sc.info, null);
     assert.equal(sc.volume, null);
     assert.equal(sc.menu, menuLine(HOME_INDEX, false, true));
     assert.equal(s.exits(), 0);
+  });
+
+  it('a single tap also wakes minimal mode while the volume column is open', async () => {
+    const s = setup();
+    await toMinimal(s);
+    s.ui.onGesture('swipe-down');
+    assert.notEqual(s.ui.screen().volume, null);
+    await s.c.advance(cfg.tapLockMs);
+    s.ui.onGesture('click');
+    const sc = s.ui.screen();
+    assert.equal(sc.volume, null);
+    assert.equal(sc.menu, menuLine(HOME_INDEX, false, true));
   });
 
   it('10 s without input on the track screen goes minimal by itself', async () => {
@@ -417,5 +424,26 @@ describe('leaving the track screen', () => {
     assert.equal(s.ui.screen().clock, null);
     s.ui.onView({ kind: 'nothing' }, null);
     assert.equal(s.ui.screen().clock, null);
+  });
+});
+
+describe('album cover flag', () => {
+  it('on the track screen with and without the menu; never on the minimal screen (also not in its track peek) or a status text', async () => {
+    const s = setup();
+    assert.equal(s.ui.screen().art, true);
+    const m = setup();
+    await tap(m);
+    assert.notEqual(m.ui.screen().menu, null);
+    assert.equal(m.ui.screen().art, true, 'menu open: the cover stays');
+    await toMinimal(s);
+    assert.equal(s.ui.screen().art, false);
+    s.ui.onView(track(0), { ...helper, title: 'Next song' });
+    assert.equal(s.ui.screen().info, null, 'the track peek shows the full text');
+    assert.equal(s.ui.screen().art, false, 'but no cover: the minimal layout stays as it is');
+    for (const kind of ['helper-down', 'connecting', 'nothing', 'no-access'] as const) {
+      const t = setup();
+      t.ui.onView({ kind }, null);
+      assert.equal(t.ui.screen().art, false, kind);
+    }
   });
 });

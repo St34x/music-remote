@@ -27,6 +27,24 @@ export type Settings = {
   menu: MenuSettings;
   /** Phone page (Now Playing, Settings, Diagnostics). */
   phone: PhoneSettings;
+  /** Album cover on the glasses track screen. */
+  glassesArt: GlassesArtSettings;
+};
+
+export type GlassesArtSettings = {
+  /** false = never load or show the cover on the glasses (the phone page still shows it). */
+  enabled: boolean;
+  /** Side of the square cover (px). SDK 0.0.16 image containers: 20..288 wide, 20..144 high. */
+  side: number;
+  /** Grey levels of the display (G2: 16, 4-bit greyscale). */
+  levels: number;
+  dither: 'floyd-steinberg' | 'ordered' | 'none';
+  /** Share of the darkest and of the brightest pixels clipped by the auto levels. */
+  clip: number;
+  /** Bytes sent with updateImageRawData: a greyscale PNG file, or raw 8-bit grey (side x side). */
+  format: 'png' | 'gray8';
+  /** An image send that does not answer within this is given up (ms). */
+  imageTimeoutMs: number;
 };
 
 export type PhoneSettings = {
@@ -58,12 +76,6 @@ export type MenuSettings = {
   swipeThrottleMs: number;
   /** A double tap within this time of the previous one is ignored (ms). */
   doubleTapLockMs: number;
-  /** A double tap this soon after the menu was revealed exits instead of repeating (ms). */
-  revealGuardMs: number;
-  /** Double tap this soon after a single tap repeats once more, later twice (ms). */
-  repeatWindowMs: number;
-  /** Gap between repeated commands (ms). */
-  repeatGapMs: number;
   /** The chosen item is drawn hollow this long after a tap (ms). */
   pressFlashMs: number;
   /** Redraw this long after a tap, to end the flash (ms). */
@@ -107,9 +119,6 @@ export const defaultSettings: Settings = {
     tapLockMs: 700,
     swipeThrottleMs: 250,
     doubleTapLockMs: 1000,
-    revealGuardMs: 600,
-    repeatWindowMs: 500,
-    repeatGapMs: 250,
     pressFlashMs: 220,
     pressRedrawMs: 240,
     autoMinimal: true,
@@ -134,5 +143,14 @@ export const defaultSettings: Settings = {
     copiedMs: 2000,
     eqFrameMs: 400,
     helperApkUrl: 'https://st34x.github.io/music-remote/helper/music-remote-helper.apk',
+  },
+  glassesArt: {
+    enabled: true,
+    side: 144,
+    levels: 16,
+    dither: 'floyd-steinberg',
+    clip: 0.01,
+    format: 'png',
+    imageTimeoutMs: 5000,
   },
 };

@@ -66,6 +66,29 @@ class ActivityLogTest {
     }
 
     @Test
+    fun resumeIsFlaggedAndRecheckedOnlyWhileStillPlaying() {
+        val t = StateChangeTracker()
+        t.observe("YT Music", PlayState.PLAYING, true)
+        assertFalse("first sight is no resume", t.resumed)
+        t.observe("YT Music", PlayState.PAUSED, false)
+        assertFalse(t.resumed)
+        assertEquals("state YT Music: paused -> playing (audio out: off)", t.observe("YT Music", PlayState.PLAYING, false))
+        assertTrue(t.resumed)
+        assertEquals("state YT Music: still playing after 2.0 s (audio out: off)", t.recheck("YT Music", 2000, false))
+        assertEquals("state YT Music: still playing after 2.0 s (audio out: on)", t.recheck("YT Music", 2000, true))
+        assertNull(t.observe("YT Music", PlayState.PLAYING, true))
+        assertFalse("an unchanged poll clears the flag", t.resumed)
+        assertNull("other session", t.recheck("other.app", 2000, true))
+        t.observe("YT Music", PlayState.PAUSED, false)
+        assertNull("paused again before the recheck", t.recheck("YT Music", 2000, false))
+        t.observe("YT Music", PlayState.STOPPED, false)
+        t.observe("YT Music", PlayState.PLAYING, null)
+        assertTrue("stopped -> playing is a resume too", t.resumed)
+        t.observe("other.app", PlayState.PLAYING, true)
+        assertFalse("a new session playing is no resume", t.resumed)
+    }
+
+    @Test
     fun everyCommandIsLoggedWithItsSourceAndResult() {
         val l = log()
         val backend =

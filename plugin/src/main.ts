@@ -3,12 +3,14 @@ import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { createBridgeClient } from './bridgeClient.ts';
 import type { CommandResult } from './bridgeClient.ts';
+import { loadRgba } from './artFetch.ts';
 import { defaultSettings } from './config.ts';
 import { createController } from './controller.ts';
 import type { Controller } from './controller.ts';
 import { buildProbes, envLines, report, runChecks, summarize } from './diagnostics.ts';
 import type { ProbeResult } from './diagnostics.ts';
 import { handleEvent, requestExit } from './events.ts';
+import { createGlassesArt } from './glassesArt.ts';
 import { createGlassesPage } from './glassesPage.ts';
 import { createDeduper, readInput } from './gestures.ts';
 import { mountPhonePage } from './phonePage.ts';
@@ -118,17 +120,32 @@ async function main(): Promise<void> {
     getToken: () => token,
   });
   const b = bridge;
-  const log = (t: string): void => page.logEvent(t);
+  const log = (t: string): void => {
+    page.logEvent(t);
+    console.info(`[music-remote] ${t}`); // the same line in the Even app's developer console (never carries the token)
+  };
   const glasses = b
     ? createGlassesPage(b, {
         rebuildSpacingMs: settings.menu.rebuildSpacingMs,
         rebuildTimeoutMs: settings.menu.rebuildTimeoutMs,
         textTimeoutMs: settings.menu.textTimeoutMs,
+        imageTimeoutMs: settings.glassesArt.imageTimeoutMs,
         now: () => performance.now(),
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         log,
       })
     : null;
+  const cover =
+    b && settings.glassesArt.enabled
+      ? createGlassesArt({
+          baseUrl: settings.helperBaseUrl,
+          cover: settings.glassesArt,
+          load: loadRgba,
+          changed: () => redraw(),
+          log,
+          now: () => performance.now(),
+        })
+      : null;
   const accepted = (r: CommandResult): boolean => {
     if (r.kind !== 'ok') log(`command failed: ${r.kind}${r.kind === 'refused' ? ` (${r.error})` : ''}`);
     return r.kind === 'ok';
@@ -151,7 +168,9 @@ async function main(): Promise<void> {
   function redraw(): void {
     if (!glasses || !ctl) return;
     const s = ui.screen();
-    void glasses.show({ info: s.info ?? ctl.text, menu: s.menu, clock: s.clock, volume: s.volume, mid: s.mid });
+    const c = s.art ? (cover?.current ?? null) : null;
+    const art = c ? { ...c, side: settings.glassesArt.side } : null;
+    void glasses.show({ info: s.info ?? ctl.text, menu: s.menu, clock: s.clock, volume: s.volume, mid: s.mid, art });
   }
   ctl = createController({
     client,
@@ -159,6 +178,7 @@ async function main(): Promise<void> {
     hasToken: () => token !== '',
     onText: redraw,
     onView: (view, state) => {
+      cover?.update(state?.artId ?? null, token);
       ui.onView(view, state);
       if (ctl) page.update(ctl.link, view, state);
     },
@@ -168,7 +188,15 @@ async function main(): Promise<void> {
   setInterval(() => ui.tick(), settings.tickIntervalMs);
   if (!b) return;
   const dedupe = createDeduper(settings.gestureDedupMs);
-  const deps = { ui, ctl, log };
+  const deps = {
+    ui,
+    ctl,
+    onForeground: () => {
+      log('foreground: rebuilding the glasses page');
+      void glasses?.reset();
+    },
+    log,
+  };
   b.onEvenHubEvent((ev) => {
     const input = readInput(ev);
     if (input && !dedupe(input)) return;

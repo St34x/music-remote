@@ -116,12 +116,19 @@ export function buildRequest(req: ApiRequest, token: string): { path: string; in
 export function createBridgeClient(opts: ClientOptions): BridgeClient {
   const doFetch: FetchLike = opts.fetchImpl ?? ((url, init) => fetch(url, init));
 
-  /** A Response, or the error text when fetch threw (network error, blocked, timeout). */
-  async function send(path: string, init: RequestInit): Promise<Response | string> {
+  /**
+   * One request: the abort timer covers the headers AND the body read (`json`), so a helper that
+   * sends headers and then stalls cannot hang the caller. Resolves to `handle`'s result, or to the
+   * error text when fetch threw (network error, blocked, timeout).
+   */
+  async function request<T>(path: string, init: RequestInit, handle: (r: Response, json: () => Promise<unknown>) => Promise<T>): Promise<T | string> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs);
+    const aborted = new Promise<null>((resolve) => ctrl.signal.addEventListener('abort', () => resolve(null), { once: true }));
+    const json = (r: Response) => (): Promise<unknown> => Promise.race([r.json().catch(() => null), aborted]);
     try {
-      return await doFetch(opts.baseUrl + path, { ...init, signal: ctrl.signal, cache: 'no-store' });
+      const r = await doFetch(opts.baseUrl + path, { ...init, signal: ctrl.signal, cache: 'no-store' });
+      return await handle(r, json(r));
     } catch (e) {
       return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     } finally {
@@ -130,46 +137,48 @@ export function createBridgeClient(opts: ClientOptions): BridgeClient {
   }
 
   async function health(): Promise<boolean> {
-    const r = await send('/v1/health', { method: 'GET' });
-    if (typeof r === 'string' || !r.ok) return false;
-    const body: unknown = await r.json().catch(() => null);
-    return typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === true;
+    const r = await request('/v1/health', { method: 'GET' }, async (res, json) => {
+      if (!res.ok) return false;
+      const body = await json();
+      return typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === true;
+    });
+    return r === true;
   }
 
   /** On a network failure, the health check tells "helper not running" from "blocked by the app". */
-  async function authed(req: ApiRequest): Promise<Response | Unreachable> {
+  async function authed<T>(req: ApiRequest, handle: (r: Response, json: () => Promise<unknown>) => Promise<T>): Promise<T | Unreachable> {
     const { path, init } = buildRequest(req, opts.getToken());
-    const r = await send(path, init);
+    const r = await request(path, init, handle);
     if (typeof r !== 'string') return r;
     const reason = (await health()) ? 'blocked' : 'helper-down';
     return { kind: 'unreachable', reason, error: r };
   }
 
   /** POST /v1/command with `body`; a 200 whose JSON says `ok:false` is a refusal. */
-  async function post(body: Record<string, unknown>): Promise<CommandResult> {
-    const r = await authed({ path: '/v1/command', query: {}, body });
-    if (!(r instanceof Response)) return r;
-    if (r.status === 401) return { kind: 'unauthorized' };
-    if (!r.ok) return { kind: 'error', status: r.status };
-    const answer: unknown = await r.json().catch(() => null);
-    if (typeof answer === 'object' && answer !== null && (answer as { ok?: unknown }).ok === false) {
-      return { kind: 'refused', error: str((answer as { error?: unknown }).error) };
-    }
-    return { kind: 'ok' };
+  function post(body: Record<string, unknown>): Promise<CommandResult> {
+    return authed<CommandResult>({ path: '/v1/command', query: {}, body }, async (r, json) => {
+      if (r.status === 401) return { kind: 'unauthorized' };
+      if (!r.ok) return { kind: 'error', status: r.status };
+      const answer = await json();
+      if (typeof answer === 'object' && answer !== null && (answer as { ok?: unknown }).ok === false) {
+        return { kind: 'refused', error: str((answer as { error?: unknown }).error) };
+      }
+      return { kind: 'ok' };
+    });
   }
 
   return {
     health,
 
-    async state(since) {
+    state(since) {
       const query: Record<string, string> = since === undefined ? {} : { since: String(since) };
-      const r = await authed({ path: '/v1/state', query });
-      if (!(r instanceof Response)) return r;
-      if (r.status === 304) return { kind: 'unchanged' };
-      if (r.status === 401) return { kind: 'unauthorized' };
-      if (!r.ok) return { kind: 'error', status: r.status };
-      const s = parseState(await r.json().catch(() => null));
-      return s ? { kind: 'state', state: s } : { kind: 'error', status: r.status };
+      return authed<StateResult>({ path: '/v1/state', query }, async (r, json) => {
+        if (r.status === 304) return { kind: 'unchanged' };
+        if (r.status === 401) return { kind: 'unauthorized' };
+        if (!r.ok) return { kind: 'error', status: r.status };
+        const s = parseState(await json());
+        return s ? { kind: 'state', state: s } : { kind: 'error', status: r.status };
+      });
     },
 
     command: (cmd, src) => post(src ? { cmd, src } : { cmd }),

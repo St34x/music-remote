@@ -9,12 +9,27 @@ Music Remote is an independent open-source project. It is not affiliated with, e
 sponsored by Even Realities or Google. "Even Realities", "G2", "R1" and "YouTube Music" are
 trademarks of their respective owners and are named here only to describe compatibility.
 
-**Status: early prototype, plugin 0.1.5, helper 0.1.7.** Both parts build and pass their
+**Status: early prototype, plugin 0.1.7, helper 0.1.8.** Both parts build and pass their
 unit tests; testing on real glasses and phones has just started. Expect rough edges.
 
 **Helper download (debug-signed APK, latest build):**
 https://st34x.github.io/music-remote/helper/music-remote-helper.apk (checksum:
 `music-remote-helper.apk.sha256` next to it; page: https://st34x.github.io/music-remote/helper/).
+
+What plugin 0.1.7 changed: the album cover now shows on the glasses too, at the top left of the
+track screen (144 x 144, 16 grey levels), with the title, artist and time beside it; the menu
+and the minimal screen are unchanged. Tracks without a cover (or a helper older than 0.1.6) look
+as before. The cover is sent to the glasses only when the track's picture changes and after a
+page rebuild (the menu opening or closing), never on the 1 s updates.
+
+What plugin 0.1.6 changed (store review fixes): a double tap now always leaves the plugin, on every
+glasses screen (it used to repeat a menu item or wake the minimal screen); a single tap wakes the
+minimal screen, and a swipe there opens the volume column. First run without the helper or
+token: the glasses say `Install and start Music Remote Helper (Android) on this phone` when the
+helper does not answer, and `Open Music Remote on your phone and paste the helper token` when it
+does. The glasses header reads `Music Remote`. A stalled helper answer or glasses page call can
+no longer hang the plugin, and the glasses page is rebuilt when the app returns to the
+foreground. Every glasses container now lies inside the 576 x 288 display.
 
 What plugin 0.1.5 changed: a new phone page. Now Playing shows the album art (from helper 0.1.6),
 the player's name, title, artist and album, a pixel progress bar, and buttons for previous, -10 s,
@@ -82,7 +97,7 @@ Two parts:
 Glasses screen and gestures:
 
 ```
-> Music            (> playing, || paused, [] stopped)                 09:05
+> Music Remote     (> playing, || paused, [] stopped)                 09:05
 <title>
 <artist>
 01:23 / 04:56
@@ -94,9 +109,9 @@ Glasses screen and gestures:
 | tap | show the menu (play/pause chosen); hides after 5 s |
 | swipe down / up (menu shown) | choose the next / previous item |
 | tap (menu shown) | run the chosen item |
-| double tap (menu shown) | run the chosen item again |
-| double tap (no menu) | leave the plugin |
-| tap, then swipe up / down (minimal screen) | volume column, volume up / down |
+| double tap (anywhere) | leave the plugin (the system asks to confirm) |
+| tap (minimal screen) | back to the full screen with the menu |
+| swipe up / down (minimal screen) | open the volume column; then swipes step the volume |
 
 ## Install (user)
 

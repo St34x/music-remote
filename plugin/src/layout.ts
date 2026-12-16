@@ -15,13 +15,16 @@ export type View =
 
 export type LayoutLimits = { maxLineChars: number; maxTextBytes: number };
 
+/** Glasses header; must equal the display name in app.json (test/version.test.ts checks it). */
+export const APP_NAME = 'Music Remote';
+
 export const MESSAGES = {
   connecting: 'Connecting to helper',
-  'helper-down': 'Start Music Remote Helper on your phone',
+  'helper-down': 'Install and start Music Remote Helper (Android) on this phone',
   blocked: 'Blocked by app',
   'helper-error': 'Helper error',
   'wrong-token': 'Wrong token',
-  unpaired: 'Pair: enter token on phone',
+  unpaired: 'Open Music Remote on your phone and paste the helper token',
   'no-access': 'Allow notification access in helper',
   nothing: 'Nothing playing',
 } as const;
@@ -72,11 +75,11 @@ export function wrap(text: string, maxChars: number): string[] {
 }
 
 function lines(view: View, maxChars: number): string[] {
-  if (view.kind !== 'track') return ['Music', ...wrap(MESSAGES[view.kind], maxChars)];
+  if (view.kind !== 'track') return [APP_NAME, ...wrap(MESSAGES[view.kind], maxChars)];
   const dur = view.dur > 0 ? formatTime(view.dur) : '--:--';
   const pos = view.dur > 0 ? Math.min(view.pos, view.dur) : view.pos;
   return [
-    `${STATE_SYMBOL[view.state]} Music`,
+    `${STATE_SYMBOL[view.state]} ${APP_NAME}`,
     view.title || 'Unknown title',
     view.artist,
     `${formatTime(pos)} / ${dur}`,

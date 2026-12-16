@@ -32,7 +32,9 @@ Plugin behaviour (since plugin 0.1.1): every authenticated call uses simple mode
 
 | result | glasses text |
 |---|---|
-| `GET /v1/health` fails too | `Start Music Remote Helper on your phone` (plugin 0.1.2; `Helper not running` before) |
+| `GET /v1/health` fails too | `Install and start Music Remote Helper (Android) on this phone` (plugin 0.1.6; `Start Music Remote Helper on your phone` in 0.1.2 to 0.1.5) |
+| no token saved yet, `GET /v1/health` answers (plugin 0.1.6: the only call made without a token) | `Open Music Remote on your phone and paste the helper token` |
+| no token saved yet, `GET /v1/health` fails | `Install and start Music Remote Helper (Android) on this phone` |
 | health answers, the token call fails at the network level | `Blocked by app` |
 | `401` | `Wrong token` |
 | another unexpected HTTP status | `Helper error` |
@@ -89,7 +91,7 @@ Session choice: the controller whose package is the preferred player (`com.googl
 
 ### `GET /v1/art` (helper >= 0.1.6)
 
-The album art of the followed track, for an `<img src>` in the plugin's phone page: `GET /v1/art?t=<token>` (same token rule as `/v1/state`: header, or the query parameter `t`, which is what an `<img>` can send; extra query parameters such as `&a=<artId>` are ignored, so the plugin may add the `artId` to bust its own image cache). Same CORS and `Cache-Control: no-store` headers as every other response.
+The album art of the followed track, for an `<img src>` in the plugin's phone page and (plugin >= 0.1.7) a `fetch` by the plugin, which turns it into the greyscale cover on the glasses: `GET /v1/art?t=<token>` (same token rule as `/v1/state`: header, or the query parameter `t`, which is what an `<img>` can send; extra query parameters such as `&a=<artId>` are ignored, so the plugin may add the `artId` to bust its own image cache). Same CORS and `Cache-Control: no-store` headers as every other response.
 
 - `200` with `Content-Type: image/jpeg` (or `image/png` when the picture really has transparency) and the image as the body. At most 512 px on the long side and never more than 512 KB (524288 bytes); the helper downsizes (JPEG quality 85 first, then smaller steps) and answers `404` instead if nothing fits.
 - `404 {"ok":false,"error":"no-art"}` when the followed track has no art (no session, no access, or the player offers none).
@@ -108,7 +110,7 @@ Body: `{"cmd":"play"}` where `cmd` is one of `play`, `pause`, `toggle`, `next`, 
 - `400 {"ok":false,"error":"bad-arg"}` `seek` without a finite number `by`.
 - `413 {"ok":false,"error":"too-large"}` body over 4096 characters.
 
-`toggle` pauses when the session is playing, otherwise plays. `volup` / `voldown` move the followed session's volume one step (`MediaController.adjustVolume(ADJUST_RAISE / ADJUST_LOWER, 0)`: no system volume panel; for a local player that is the music stream, for a cast session the remote device). `seek`: `{"cmd":"seek","by":-10000}` moves playback by `by` milliseconds (signed, rounded to whole ms) from where it is now, clamped to `[0, dur]` (clamped only at 0 when dur is unknown; `TransportControls.seekTo`); a second seek within 4 s counts from the first one's target, because players report the new position late. Commands are fire-and-forget: poll `/v1/state` to see the effect.
+`toggle` pauses when the session is playing, otherwise plays. Helper >= 0.1.8 sends `play` / `pause` (and `toggle` after that choice) like a headset button, as a `KEYCODE_MEDIA_PLAY` / `KEYCODE_MEDIA_PAUSE` press: through `AudioManager.dispatchMediaKeyEvent` (the call Android's Bluetooth AVRCP target makes) when the system's media-key session is the followed one, else with `MediaController.dispatchMediaButtonEvent` to the followed session, and only if that is refused with `TransportControls.play()` / `pause()`; `next` / `prev` use `TransportControls.skipToNext()` / `skipToPrevious()`. `volup` / `voldown` move the followed session's volume one step (`MediaController.adjustVolume(ADJUST_RAISE / ADJUST_LOWER, 0)`: no system volume panel; for a local player that is the music stream, for a cast session the remote device). `seek`: `{"cmd":"seek","by":-10000}` moves playback by `by` milliseconds (signed, rounded to whole ms) from where it is now, clamped to `[0, dur]` (clamped only at 0 when dur is unknown; `TransportControls.seekTo`); a second seek within 4 s counts from the first one's target, because players report the new position late. Commands are fire-and-forget: poll `/v1/state` to see the effect.
 
 Optional `src` (helper >= 0.1.3, plugin >= 0.1.3): a short text naming the input that caused the command, e.g. `{"cmd":"toggle","src":"menu playpause <- click/ring sys:0","t":"..."}`. It changes nothing in the answer; the helper writes every command (time, `cmd`, `src` or the `Origin` header, what was sent to which player, and the result; for `seek` the milliseconds and the outcome) plus every play-state change of the followed session to the activity list on its Diagnostics page (helper 0.1.7; on the main screen before) (last 20, newest first). Refused command calls (wrong token, unknown command, bad seek) are listed too (a wrong-token line carries no `src`); the token never is. Helper 0.1.4 also lists audio routing changes there, in their own 20-line buffer (helper 0.1.7: their own "Audio route" card) (audio mode, communication device, Bluetooth SCO, Bluetooth/LE outputs, output devices added or removed with the present ones at start as one line, music stream volume and mute, active players with usage and output device); it only reads them.
 

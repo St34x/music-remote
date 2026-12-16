@@ -1,6 +1,6 @@
 # Privacy policy: Music Remote
 
-Last updated: 2026-12-14 (plugin 0.1.5, helper 0.1.6)
+Last updated: 2026-12-16 (plugin 0.1.7, helper 0.1.6)
 
 Music Remote is a glasses plugin plus a small Android helper app (Music Remote Helper). Both run
 on your phone. **No data leaves your phone.** The project has no server, no account, no
@@ -17,9 +17,12 @@ analytics, no advertising and no crash reporting.
   gives none, a local `content://` picture only when Android lets the helper open it without any
   extra permission). It never downloads a picture from the internet: web addresses of covers are
   ignored. The helper shrinks the picture (at most 512 px, at most 512 KB), keeps it in memory for
-  the current track only, and hands it to the plugin's phone page on the same phone when the page
-  asks (`127.0.0.1`, only with the pairing token). The picture is never written to storage, never
-  sent anywhere else, and is dropped when the track changes or the helper process ends.
+  the current track only, and hands it to the plugin on the same phone when the plugin asks
+  (`127.0.0.1`, only with the pairing token). The plugin shows it on its phone page and (plugin
+  0.1.7) as a small greyscale picture on your glasses: it converts the picture in memory on the
+  phone and sends only that greyscale version to the glasses, the same way as the track text. The
+  picture is never written to storage, never sent anywhere else, and is dropped when the track
+  changes or the helper process ends.
 - **Playback commands** (play/pause, next, previous, seek, volume up and down) go from your
   glasses or ring through the plugin and the helper to your player.
 - **The helper's on-screen diagnostics log.** To help find out why music paused or the sound

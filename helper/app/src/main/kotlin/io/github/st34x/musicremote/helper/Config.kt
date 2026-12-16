@@ -14,4 +14,7 @@ object Config {
 
     /** How often the audio watch samples volume / mute / routing for the activity log (they have no listener). */
     const val AUDIO_SAMPLE_MS = 1000L
+
+    /** After a paused -> playing change the activity log looks at "audio out" once more after this long. */
+    const val RESUME_AUDIO_RECHECK_MS = 2000L
 }

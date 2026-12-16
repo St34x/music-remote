@@ -151,7 +151,7 @@ function minimalUi(over: Partial<View & { kind: 'track' }> = {}, hs: Partial<Hel
     },
     openTube: () => {
       now += cfg.tapLockMs;
-      ui.onGesture('click');
+      ui.onGesture('swipe-up');
     },
   };
 }
@@ -250,7 +250,7 @@ describe('compact screen on the page', () => {
     assert.ok(open.mid.x + open.mid.w < left);
     assert.ok(textWidth(open.mid.text) <= open.mid.w);
     assert.ok(cs.length <= 8);
-    // the tube text containers are what must stay clear of the middle line (the bar glyph box is 300 high by design)
+    // the tube text containers are what must stay clear of the middle line (the bar glyph box runs to the bottom edge by design)
     for (const n of ['mrVolBox', 'mrVolBar', 'mrVolText']) {
       assert.ok(!overlap(rect(by(cs, 'mrMid') as ContainerSpec), rect(by(cs, n) as ContainerSpec)), n);
     }

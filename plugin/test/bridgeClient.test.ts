@@ -188,6 +188,44 @@ describe('bridge client failure paths', () => {
     assert.deepEqual(await c.state(), { kind: 'unreachable', reason: 'helper-down', error: 'Error: aborted' });
   });
 
+  it('a body that stalls after the headers is cut off by the same timer: no call hangs', async () => {
+    const stalled = (): Promise<Response> =>
+      Promise.resolve({ ok: true, status: 200, json: () => new Promise<unknown>(() => undefined) } as unknown as Response);
+    const c = createBridgeClient({ baseUrl: 'http://x', timeoutMs: 50, getToken: () => 'x', fetchImpl: stalled });
+    const t0 = Date.now();
+    assert.deepEqual(await c.state(), { kind: 'error', status: 200 });
+    assert.equal(await c.health(), false);
+    assert.deepEqual(await c.command('toggle'), { kind: 'ok' });
+    assert.ok(Date.now() - t0 < 1500, 'three stalled bodies resolved by their timers');
+  });
+
+  it('the timer is cleared once the body is read (no timer left running)', async () => {
+    const real = globalThis.setTimeout;
+    const live = new Set<unknown>();
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      const h = real(() => {
+        live.delete(h);
+        fn();
+      }, ms);
+      live.add(h);
+      return h;
+    }) as typeof setTimeout;
+    const realClear = globalThis.clearTimeout;
+    globalThis.clearTimeout = ((h: Parameters<typeof clearTimeout>[0]) => {
+      live.delete(h);
+      realClear(h);
+    }) as typeof clearTimeout;
+    try {
+      const ok = (): Promise<Response> => Promise.resolve(new Response('{"ok":true,"v":1}', { status: 200 }));
+      const c = createBridgeClient({ baseUrl: 'http://x', timeoutMs: 60_000, getToken: () => 'x', fetchImpl: ok });
+      assert.equal(await c.health(), true);
+      assert.equal(live.size, 0);
+    } finally {
+      globalThis.setTimeout = real;
+      globalThis.clearTimeout = realClear;
+    }
+  });
+
   it('parseState rejects malformed bodies', () => {
     assert.equal(parseState(null), null);
     assert.equal(parseState({ rev: 1, state: 'dancing' }), null);

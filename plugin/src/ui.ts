@@ -20,6 +20,8 @@ export type Screen = {
   volume: string | null;
   /** Compact screen: the "Artist – Title" line (blank text while the track peek shows the full screen). */
   mid: Mid | null;
+  /** The track screen (not the minimal one, not a status text): the album cover may show. */
+  art: boolean;
 };
 
 export type UiDeps = {
@@ -61,8 +63,6 @@ export function createUi(deps: UiDeps) {
   let tapLockUntil = 0;
   let doubleLockUntil = 0;
   let lastSwipe = -Infinity;
-  let lastTap = -Infinity;
-  let revealedAt = -Infinity;
   let lastInput = 0;
   let idleArmed = false;
   let blinkOn = true;
@@ -112,10 +112,9 @@ export function createUi(deps: UiDeps) {
     closeVolume();
   }
 
-  function reveal(now: number): void {
+  function reveal(): void {
     cursor = HOME_INDEX;
     menuOpen = true;
-    revealedAt = now;
     armHide();
     deps.log('menu shown');
     deps.changed();
@@ -162,30 +161,12 @@ export function createUi(deps: UiDeps) {
     });
   }
 
-  /** Double tap on a visible menu: repeat the item; once if a single tap just ran it, else twice. */
-  async function repeatItem(now: number): Promise<void> {
-    const item = MENU_ITEMS[cursor];
-    if (item === 'minimize') return enterMinimal('menu, double tap');
-    lastInput = now;
-    const times = now - lastTap < cfg.repeatWindowMs ? 1 : 2;
-    armHide();
-    if (item === 'seekback' || item === 'seekfwd') return seekBy(item === 'seekfwd' ? 1 : -1, times, `menu ${item} x${times} <- ${from}`);
-    const cmd = COMMAND_OF[item] as Command;
-    deps.log(`repeat ${item} x${times}`);
-    for (let i = 0; i < times; i++) {
-      await deps.send(cmd, `menu ${item} x${times} <- ${from}`);
-      if (i < times - 1) await new Promise<void>((r) => later(r, cfg.repeatGapMs));
-    }
-    deps.changed();
-  }
-
   function tap(now: number): void {
     if (now < tapLockUntil) return deps.log('tap ignored (locked)');
     if (!nowPlaying()) return deps.log('tap skipped: no track');
     tapLockUntil = now + cfg.tapLockMs;
-    lastTap = now;
     lastInput = now;
-    if (!menuOpen) return reveal(now);
+    if (!menuOpen) return reveal();
     runItem(now);
   }
 
@@ -199,23 +180,18 @@ export function createUi(deps: UiDeps) {
     deps.changed();
   }
 
+  /** A double tap always leaves the plugin (store review rule), whatever screen or menu is showing. */
   function doubleTap(now: number): void {
     if (now < doubleLockUntil) return;
     doubleLockUntil = now + cfg.doubleTapLockMs;
-    if (minimal) {
-      setMinimal(false);
-      lastInput = now;
-      return reveal(now);
-    }
-    if (menuActive() && now - revealedAt >= cfg.revealGuardMs) {
-      void repeatItem(now);
-      return;
-    }
     deps.log('double tap: exit');
     deps.exit();
   }
 
-  /** Minimal mode: a tap opens the volume column; with it open, swipes step the volume. */
+  /**
+   * Minimal mode: a tap wakes the full screen with the menu; a swipe opens the volume column,
+   * and with it open further swipes step the volume.
+   */
   function minimalGesture(g: Gesture, now: number): void {
     if (volumeOpen && !(hasVolume() && minimalShown())) {
       closeVolume();
@@ -225,15 +201,20 @@ export function createUi(deps: UiDeps) {
       if (now < tapLockUntil) return;
       tapLockUntil = now + cfg.tapLockMs;
       lastInput = now;
-      if (volumeOpen) return armVolume();
+      setMinimal(false);
+      return reveal();
+    }
+    if ((g !== 'swipe-up' && g !== 'swipe-down') || now - lastSwipe < cfg.swipeThrottleMs) return;
+    if (!volumeOpen) {
       if (!minimalShown() || !hasVolume()) return deps.log('volume control not offered');
+      lastSwipe = now;
+      lastInput = now;
       volumeOpen = true;
       armVolume();
       deps.changed();
       deps.pollNow();
       return;
     }
-    if (!volumeOpen || (g !== 'swipe-up' && g !== 'swipe-down') || now - lastSwipe < cfg.swipeThrottleMs) return;
     lastSwipe = now;
     lastInput = now;
     armVolume();
@@ -300,6 +281,7 @@ export function createUi(deps: UiDeps) {
         mid: compact
           ? compactMiddle({ time, tubeOpen: volume, artist: compact.artist, title: compact.title, show: minimalShown() })
           : null,
+        art: view.kind === 'track' && !minimal,
       };
     },
   };

@@ -11,12 +11,16 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import io.github.st34x.musicremote.helper.core.ActivityLog
 import io.github.st34x.musicremote.helper.core.ArtCache
 import io.github.st34x.musicremote.helper.core.ArtImage
 import io.github.st34x.musicremote.helper.core.BridgeBackend
 import io.github.st34x.musicremote.helper.core.BridgeState
 import io.github.st34x.musicremote.helper.core.Command
+import io.github.st34x.musicremote.helper.core.CommandPath
+import io.github.st34x.musicremote.helper.core.MediaKeySink
+import io.github.st34x.musicremote.helper.core.MediaKeys
 import io.github.st34x.musicremote.helper.core.PlayState
 import io.github.st34x.musicremote.helper.core.SeekMemory
 import io.github.st34x.musicremote.helper.core.SeekOutcome
@@ -98,8 +102,11 @@ class MediaRepo(context: Context) : BridgeBackend {
     override fun command(cmd: Command): Boolean = commandDetailed(cmd) != null
 
     /**
-     * Sends [cmd] through the session's TransportControls; volup/voldown go through
-     * MediaController.adjustVolume (one step of the session's volume). No media keys, no audio focus.
+     * play / pause (and toggle, resolved to one of them) go out as a media key press, like a headset button
+     * ([MediaKeys]): through the system media-key routing when it points at the followed session, else straight
+     * to that session, else TransportControls. next / prev stay TransportControls (skipToNext/skipToPrevious);
+     * volup/voldown go through MediaController.adjustVolume (one step of the session's volume). The helper never
+     * takes audio focus. The answer ends with the path used ("via media-key") for the activity log.
      */
     override fun commandDetailed(cmd: Command): String? {
         val controller = activeControllers()?.let { pick(it) } ?: return null
@@ -107,16 +114,49 @@ class MediaRepo(context: Context) : BridgeBackend {
         val before = mapState(controller.playbackState?.state)
         val sent = Command.resolve(cmd, before)
         if (sent == Command.NEXT || sent == Command.PREV) synchronized(lock) { seekMemory.forget() }
-        when (sent) {
-            Command.PLAY -> controls.play()
-            Command.PAUSE -> controls.pause()
-            Command.NEXT -> controls.skipToNext()
-            Command.PREV -> controls.skipToPrevious()
-            Command.TOGGLE -> error("resolve() never returns TOGGLE")
-            Command.VOLUP -> controller.adjustVolume(AudioManager.ADJUST_RAISE, 0)
-            Command.VOLDOWN -> controller.adjustVolume(AudioManager.ADJUST_LOWER, 0)
+        val path =
+            when (sent) {
+                Command.PLAY, Command.PAUSE -> MediaKeys.dispatch(sent, KeySink(controller))
+                Command.NEXT -> CommandPath.TRANSPORT.also { controls.skipToNext() }
+                Command.PREV -> CommandPath.TRANSPORT.also { controls.skipToPrevious() }
+                Command.TOGGLE -> error("resolve() never returns TOGGLE")
+                Command.VOLUP -> CommandPath.VOLUME.also { controller.adjustVolume(AudioManager.ADJUST_RAISE, 0) }
+                Command.VOLDOWN -> CommandPath.VOLUME.also { controller.adjustVolume(AudioManager.ADJUST_LOWER, 0) }
+            }
+        return "${sent.wire} -> ${label(controller.packageName)} (was $before) via ${path.label}"
+    }
+
+    /** The three ways [MediaKeys.dispatch] can hand a key to [controller]'s player. */
+    private inner class KeySink(private val controller: MediaController) : MediaKeySink {
+        /** Needs notification-listener access (which the controller list already needed); no extra permission. */
+        override fun systemRoutesToFollowed(): Boolean =
+            runCatching { sessionManager.getMediaKeyEventSession() }.getOrNull() == controller.sessionToken
+
+        /** The call the Bluetooth AVRCP target makes for a headset PLAY / PAUSE button. */
+        override fun systemKey(keyCode: Int): Boolean {
+            val am = audioManager ?: return false
+            return runCatching {
+                val down = SystemClock.uptimeMillis()
+                am.dispatchMediaKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, keyCode, 0))
+                am.dispatchMediaKeyEvent(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0))
+            }.isSuccess
         }
-        return "${sent.wire} -> ${label(controller.packageName)} (was $before)"
+
+        /** The player acts on the DOWN; the UP is sent regardless so the press is complete. */
+        override fun sessionKey(keyCode: Int): Boolean {
+            val down = SystemClock.uptimeMillis()
+            val taken = runCatching { controller.dispatchMediaButtonEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, keyCode, 0)) }
+            runCatching { controller.dispatchMediaButtonEvent(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0)) }
+            return taken.getOrDefault(false)
+        }
+
+        override fun transport(cmd: Command) {
+            when (cmd) {
+                Command.PLAY -> controller.transportControls.play()
+                Command.PAUSE -> controller.transportControls.pause()
+                else -> error("no transport fallback for $cmd")
+            }
+        }
     }
 
     /** Needs ACTION_SEEK_TO and a known position; counts from [SeekMemory.base], clamps to the track. */
@@ -275,6 +315,16 @@ class MediaRepo(context: Context) : BridgeBackend {
     private fun track(session: String, state: String) {
         if (!started) return
         tracker.observe(session, state, audioManager?.isMusicActive)?.let { ActivityLog.shared.add(it) }
+        if (tracker.resumed) main.postDelayed({ recheckAudio(session) }, Config.RESUME_AUDIO_RECHECK_MS)
+    }
+
+    /** One more "audio out" line a moment after a resume, so a resume without sound shows in the log. */
+    private fun recheckAudio(session: String) {
+        val line = synchronized(lock) {
+            if (!started) return
+            tracker.recheck(session, Config.RESUME_AUDIO_RECHECK_MS, audioManager?.isMusicActive)
+        }
+        line?.let { ActivityLog.shared.add(it) }
     }
 
     /** Whether any app is outputting music right now (a read; this app never plays or takes audio focus). */

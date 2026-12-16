@@ -1,6 +1,6 @@
 {
   "name": "music-remote-plugin",
-  "version": "0.1.5",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "description": "Glasses plugin: shows now-playing and controls the phone's player through the local helper.",
